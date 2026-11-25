@@ -1,0 +1,157 @@
+{
+  "dataset": "full_excluding_sample_minutes",
+  "sha256": "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8",
+  "train": {
+    "minutes": 15774,
+    "events": 1866948,
+    "positives": 1251,
+    "start": "2005-06-03T22:43:00+00:00",
+    "end": "2005-10-21T00:11:00+00:00"
+  },
+  "loader_audit": {
+    "excluded_sample_minute_events": 2349077,
+    "empty_messages": 18935
+  },
+  "partition": {
+    "minutes": 5258,
+    "events": 293324,
+    "positives": 349,
+    "start": "2005-11-10T14:49:00+00:00",
+    "end": "2006-01-04T16:00:00+00:00"
+  },
+  "local_winner": "isolation_forest",
+  "supervised_winner": "xgboost",
+  "candidates": {
+    "robust_tail": {
+      "precision": 0.4238993710691824,
+      "recall": 0.9656160458452722,
+      "f1": 0.5891608391608392,
+      "tn_fp_fn_tp": [
+        4451,
+        458,
+        12,
+        337
+      ]
+    },
+    "isolation_forest": {
+      "precision": 0.7388235294117647,
+      "recall": 0.8997134670487106,
+      "f1": 0.8113695090439277,
+      "tn_fp_fn_tp": [
+        4798,
+        111,
+        35,
+        314
+      ]
+    },
+    "one_class_svm": {
+      "precision": 0.47479674796747967,
+      "recall": 0.836676217765043,
+      "f1": 0.6058091286307054,
+      "tn_fp_fn_tp": [
+        4586,
+        323,
+        57,
+        292
+      ]
+    },
+    "logistic_regression": {
+      "precision": 0.6666666666666666,
+      "recall": 0.8595988538681948,
+      "f1": 0.7509386733416771,
+      "tn_fp_fn_tp": [
+        4759,
+        150,
+        49,
+        300
+      ]
+    },
+    "random_forest": {
+      "precision": 0.9541984732824428,
+      "recall": 0.35816618911174786,
+      "f1": 0.5208333333333334,
+      "tn_fp_fn_tp": [
+        4903,
+        6,
+        224,
+        125
+      ]
+    },
+    "xgboost": {
+      "precision": 0.9428571428571428,
+      "recall": 0.47277936962750716,
+      "f1": 0.6297709923664122,
+      "tn_fp_fn_tp": [
+        4899,
+        10,
+        184,
+        165
+      ]
+    },
+    "logistic_without_severity": {
+      "precision": 0.28627838104639686,
+      "recall": 0.830945558739255,
+      "f1": 0.42584434654919234,
+      "tn_fp_fn_tp": [
+        4186,
+        723,
+        59,
+        290
+      ]
+    }
+  },
+  "baseline_v2": {
+    "precision": 0.608843537414966,
+    "recall": 0.5128939828080229,
+    "f1": 0.5567651632970451,
+    "tn_fp_fn_tp": [
+      4794,
+      115,
+      170,
+      179
+    ]
+  },
+  "baseline_equal_fit_period": {
+    "precision": 0.5781990521327014,
+    "recall": 0.3495702005730659,
+    "f1": 0.4357142857142857,
+    "tn_fp_fn_tp": [
+      4820,
+      89,
+      227,
+      122
+    ]
+  },
+  "test_template_overlap": 3002,
+  "test_all_templates_unseen": 2256,
+  "label_counts": {
+    "-": 257688,
+    "KERNMC": 72,
+    "KERNRTSP": 82,
+    "KERNREC": 2182,
+    "MONPOW": 4,
+    "KERNPAN": 1,
+    "APPTORUS": 8,
+    "KERNSOCK": 87,
+    "KERNTERM": 1683,
+    "APPCHILD": 32,
+    "KERNSERV": 94,
+    "APPSEV": 25977,
+    "KERNMNTF": 2108,
+    "KERNSTOR": 2,
+    "KERNFLOAT": 1,
+    "APPRES": 1190,
+    "MONILL": 1,
+    "KERNNOETH": 1,
+    "APPTO": 1549,
+    "MASABNORM": 18,
+    "KERNCON": 2,
+    "KERNDTLB": 11,
+    "LINKBLL": 2,
+    "KERNTLBE": 1,
+    "MMCS": 2,
+    "LINKIAP": 8,
+    "APPOUT": 517,
+    "KERNRTSA": 1
+  }
+}

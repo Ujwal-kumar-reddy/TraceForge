@@ -1,0 +1,181 @@
+# TraceForge 2.1
+
+A local-first investigation workspace for application logs and stack traces. Upload a capture, inspect unusual minutes, follow a recurring failure back to its original event, and export a cited investigation. The included React frontend runs from the Python server. The default workflow works without a provider account, GPU or model download.
+
+![TraceForge overview with 219 parsed sample events](docs/screenshots/overview.png)
+
+## Publish on GitHub and Render
+
+Use the included [deployment guide](docs/RENDER.md) and root-level `render.yaml`. The public demo runs analysis, built-in retrieval and exports without shared history or provider credentials.
+
+## Run on Windows
+
+1. Install **64-bit Python 3.12** with the Windows Python launcher. Extract the entire ZIP into a writable folder.
+2. Open **Start-TraceForge.cmd**. The first run creates a virtual environment and installs the Python dependencies. Internet access is required for installation.
+3. Open **http://127.0.0.1:8000**. The initial overview runs the supplied synthetic sample through the real analysis engine. It leaves history empty.
+4. Choose **New investigation → Import file**, select **samples/mixed.json**, then **Analyze capture**. Inspect event #2, its source cards and the HTTP 503 four seconds later. Export the text report for a human reader or the JSON report for reprocessing.
+5. Press Ctrl+C in the server window to stop. Reopen the launcher to use the same local database.
+
+Equivalent PowerShell commands from the folder containing this README:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+If the port is occupied, change both the command and browser URL to port 8001. Local startup uses the built assets in `frontend/dist`. Node is needed only for frontend development. Linux setup uses `python3.12 -m venv .venv` and `.venv/bin/python` in the same commands.
+
+## Problem and workflow
+
+A single upstream failure can produce several errors across services. Raw frequency, a stack trace and an LLM explanation each answer different questions. TraceForge retains the redacted events, builds groups and time windows, retrieves related references, and attaches the working hypothesis to specific event and document IDs.
+
+| Workspace | What it does |
+|---|---|
+| Overview | Counts events, errors, warnings, dense clusters and anomalous minutes for the selected capture. Inspect observed-minute activity with the pointer or keyboard slider. Click a signature to filter the explorer. |
+| Error analyzer | Accepts pasted text, multiline traces, LOG, TXT, CSV, JSON arrays/objects and JSON lines. The file picker reads text locally. |
+| Log explorer | Searches messages, categories and cluster IDs. Filters by severity, service and UTC time. Sorts, paginates and expands all accepted events. |
+| Investigation | Shows the primary finding, alternatives, severity reasoning, affected components, specific checks, illustrative code when applicable, supporting events, temporal relationships and retrieved source excerpts. |
+| Knowledge base | Inspect source notes, import TXT/Markdown or paste a runbook, add documents and delete entries. Changes affect future retrieval. Saved reports retain their evidence snapshots. |
+| History | Search, reopen, export or delete saved reports. |
+| Settings | Choose a provider and model, test connectivity, adjust expected anomaly fraction, toggle retention and select an accessible high-contrast theme. |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["React + TypeScript"] --> API["FastAPI • validation and limits"]
+    API --> P["Parse and redact"]
+    P --> ML["Window statistics, Isolation Forest, TF-IDF and DBSCAN"]
+    ML --> R["Primary signature and evidence IDs"]
+    KB["SQLite documents"] --> V["Chunk and vectorize"]
+    R --> V
+    V --> L["Local diagnosis"]
+    V --> G["Consented provider call"]
+    G --> C["Validate schema and references"]
+    C --> S["Investigation snapshot"]
+    L --> S
+    S --> UI
+    S --> H["SQLite history when enabled"]
+```
+
+**Implementation choices.** React 18, TypeScript, Vite and Lucide icons power the UI. Custom CSS and SVG plotting keep the responsive console, chart interactions and visual states small. Python 3.12, FastAPI, Pydantic, NumPy, scikit-learn, httpx and SQLite power the backend. Standard-library SQLite transactions suit a local single-process workspace. Exact sparse vector search suits the bounded knowledge base and provides a no-download path on a typical laptop. PostgreSQL storage, dense transformer embeddings, FAISS and Ollama are future extensions.
+
+**Upgrade from the supplied archive.** Preserves the sample format, demo capture, local server, history and JSON export. The original minute detector and clustering are retained and refactored. New parsing handles raw traces and missing times, the explorer includes all accepted rows, and report summaries have their own database columns. This ZIP includes a new database schema. The supplied v1 ZIP contained no database. Existing user-created v1 databases need a separate migration and should be kept with the original application.
+
+## Input and analysis details
+
+- Text example: `2026-05-14T08:01:04Z ERROR [catalog] MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017`.
+- Structured events accept `timestamp/time`, `level/severity`, `service/component`, and `message/msg/error`. CSV uses the same column names and requires a message column. Missing severity is inferred conservatively from known signatures and exception vocabulary.
+- Event IDs are assigned in input order. Naive timestamps are treated as UTC. Events with absent or invalid timestamps remain inspectable and are excluded from time-based statistics. Indented continuations join the preceding event. Malformed JSON-line records are counted. Free-form text can represent a legitimate unclassified event.
+- Limits are 2,000,000 decoded UTF-8 bytes, 5,000 lines or records, and 20,000 characters per event or assembled trace. The backend also caps raw JSON request bytes. Split larger captures by time or service.
+- **Normalization and duplicates.** Numeric identifiers and common hex identifiers are normalized. A duplicate means a repeated normalized pattern within this capture. Both original redacted messages remain available.
+- **Similar failures.** Character n-gram TF-IDF creates sparse vectors over unique error patterns. Cosine DBSCAN uses ε=0.45 and min_samples=2. Pattern frequency supplies sample weights so repeated events contribute density. C identifiers are density clusters. S identifiers are individual noise points. These are capture-local IDs.
+- **Anomaly detection.** Each observed UTC minute contributes volume, severity, failure wording and log-template features. A capture-local Isolation Forest scores later minutes against an earlier reference. Small or constant references use empirical upper-tail scores instead. Reference minutes are unscored. Fewer than 10 timestamped minutes leave the detector without a baseline. The default reference tail fraction is 3% for new workspaces. Previously saved workspace settings are retained. Scores are rankings on a model scale.
+- **Spikes.** Compare error counts to the preceding 5–30 observed minute buckets. Flag counts above the historical median plus the larger of 3 and 3 × 1.4826 × MAD. This operational heuristic is independent of the forest. Gaps in logging do not create artificial zero buckets.
+- **Temporal relationships.** For an error, find a recent error in another service up to 120 seconds earlier. Keep up to 50 example links per report. Correlation supports a follow-up trace or request-ID check. It cannot establish a dependency.
+- **Error categories.** Deterministic rules cover Python imports, Java null references, JavaScript-style TypeErrors, React rendering/hooks, MongoDB and PostgreSQL connectivity, deadlocks, Docker process failures, memory exhaustion, HTTP response codes, API authentication, DNS and network failures. The highest-frequency signature supplies the primary hypothesis. Weak or unknown signatures stay unresolved.
+
+## RAG and provider configuration
+
+The knowledge base starts with nine project-authored reference notes linked to official Python, Node.js, MongoDB, PostgreSQL, Java, React, Docker, scikit-learn and MDN pages. These are short source-based summaries. The application does not crawl those sites at runtime.
+
+1. Ingest the text and retain its title, document ID and optional built-in source URL.
+2. Chunk by word boundaries into up to 120 words with a stride of 95. Assign a document-and-chunk ID.
+3. Fit a character 3–5-gram TF-IDF embedding space on the current chunks. Project the leading failure into that same space.
+4. Rank by cosine similarity. Return at most three chunks above 0.08. The score is lexical similarity. Identifiers and error names match well, while paraphrases may be missed.
+5. With per-run consent, send bounded representative events, retrieved chunks and the output schema to the selected provider. On return, validate the structured fields and check event and citation IDs against the supplied context. The frontend resolves links from stored source metadata.
+6. Without consent, a key, or a valid provider response, show a labelled **Local ML + rules** diagnosis, with the reason recorded in the report. Reference validation checks provenance. It cannot establish that a generated explanation is true.
+
+To enable an external provider, copy `.env.example` to `.env`. Set `OPENAI_API_KEY` or `GEMINI_API_KEY` on the server, restart it, choose the matching provider under **Settings**, and save. The default model strings are `gpt-4o-mini` and `gemini-2.5-flash`. Override them with a model your account can access. **Test connection** sends a small test request without capture contents. External calls may incur provider charges. Each investigation requires its own opt-in in the analyzer.
+
+| Environment variable | Purpose |
+|---|---|
+| OPENAI_API_KEY | Server-side bearer credential for the OpenAI chat adapter |
+| GEMINI_API_KEY | Server-side credential for the Gemini generateContent adapter |
+| TRACEFORGE_DB | Local SQLite path, default data/workspace.sqlite3 |
+
+## Storage and API
+
+`cases` stores the ID, UTC creation time, title, total, error count and complete redacted JSON snapshot. `docs` stores the retrieval corpus. `config` stores workspace preferences. Transactions commit complete records together. Summary reads avoid loading capture payloads. Turning off retention keeps new reports in browser memory until refresh or navigation to another capture. Existing reports remain under History. The local database has no application-level encryption.
+
+Interactive API schema runs at **http://127.0.0.1:8000/docs**. Routes below use the `/api` prefix.
+
+| Method | Route | Contract |
+|---|---|---|
+| POST | /analyze | JSON with logs, optional format (text/json/csv), and consent (default false). Returns events, aggregates, groups, finding, sources and origin. |
+| GET | /sample, /preview | Raw sample or computed unsaved preview |
+| GET | /reports | Saved summaries in descending creation order |
+| GET, DELETE | /reports/{id} | Read or delete a complete investigation |
+| GET | /reports/{id}/export | Download saved JSON |
+| GET, POST | /documents | List notes or add a title and body |
+| DELETE | /documents/{id} | Remove a document from future retrieval |
+| GET, PUT | /settings | Read or replace provider, model, fraction, retain and theme preferences |
+| POST | /connection | Test supplied settings without log evidence |
+
+Local PowerShell example:
+
+```powershell
+$body = @{logs="ERROR [catalog] MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017"; consent=$false} | ConvertTo-Json
+$result = Invoke-RestMethod -Method Post -ContentType "application/json" -Uri "http://127.0.0.1:8000/api/analyze" -Body $body
+$result.finding
+```
+
+For this input the local engine returns category **MongoDB**, title **MongoDB connection failure**, evidence **[1]**, one error, one singleton and zero anomalous minutes. It suggests verifying the listener and connection address. That diagnosis is a hypothesis for the operator to check. For a grounded correction example, analyze `samples/import-failure.txt`. The supplied stack frame identifies the obsolete import and TraceForge recommends `from sklearn.model_selection import train_test_split`.
+
+## Evaluation
+
+On the larger disjoint BGL holdout, TraceForge 2.1 improved minute-level F1 from **0.557 to 0.811** with the validation-selected template-aware Isolation Forest. On the original sparse 415-minute holdout, the template-aware approach showed weak discrimination. See [the experiment report](docs/ANOMALY-EVALUATION.md) for both comparisons, confusion matrices, leakage checks, thresholds, commands and deployment differences.
+
+The synthetic checkout sample remains a functional demonstration. Its 219 events and 69 errors appear immediately. The first 12 observed minutes establish the reference, and the three later burst minutes are flagged. See `samples` for example captures and `tests` for the regression suite.
+
+## Build, test and Docker
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pytest -q
+cd frontend
+npm ci
+npm run build
+cd ..
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\python.exe tests/browser_smoke.py
+```
+
+Node 22 is suitable for frontend development. Run the Python server on port 8000 and `npm run dev` in `frontend` for Vite's development proxy. The browser smoke test starts a disposable server and database, tests the compiled UI, and writes screenshots. To use an existing Chromium executable, set `CHROMIUM_PATH` to its path.
+
+With Docker Desktop running, use `docker compose up --build`, open **http://127.0.0.1:8000**, then `docker compose down` to stop. The image uses the prebuilt frontend, runs as an unprivileged user and stores SQLite in a named volume. Compose reads optional provider credentials from the local environment or .env. The supplied workflow rebuilds the UI and runs backend and browser tests on GitHub Actions.
+
+## Verification and delivery status
+
+| Area | Result for this release |
+|---|---|
+| Local installation | Installed pinned Python dependencies in a clean Linux Python 3.12 environment. |
+| Backend and ML | 40 pytest cases passed. One upstream TestClient deprecation warning. Full transcript in docs/pytest-results.txt. |
+| Frontend | Clean npm install, strict TypeScript check and Vite production build passed. Build output in docs/frontend-build.txt. |
+| Browser | Desktop Chromium and a 390 px mobile viewport passed upload, export, filters, navigation, document management, settings and history flows. Screenshots are real captures in docs/screenshots. Mobile checks used viewport emulation. |
+| External inference | OpenAI and Gemini request/response shapes tested with mocked HTTP transport. Live authentication, quota, model availability and generated quality require a configured key. |
+| Deployment | Windows launcher, Compose and CI configuration supplied. Native Windows execution, Docker execution and hosted CI were unverified. |
+| Outstanding | Multi-user authentication, streaming ingestion, persistent cross-capture learning, dense retrieval and PostgreSQL storage remain future work. |
+
+## Privacy and operating limits
+
+Run on loopback for a single trusted operator. Host validation and cross-origin write checks, request and record limits, rate limits on analysis/provider tests, a two-run concurrency cap, parameterized SQL, bounded provider timeouts, React text rendering and reference validation are implemented. Raw text is analyzed as data. No log content, shell suggestion or code snippet is executed. Provider endpoints are fixed. Secrets such as common credential fields, bearer tokens and credentialed URLs are redacted before persistence and inference. Custom secrets, personal data and application-specific formats can pass through: inspect sensitive material before enabling external analysis. Retrieved runbook excerpts are included in the consent notice.
+
+The application has no tenancy, authentication, encryption at rest or general proof against prompt injection. Prompts label evidence as untrusted, and the model has no tools. A model can still draw an incorrect conclusion. Local rules can conflate messages. TF-IDF similarity is vocabulary-dependent, DBSCAN has unfavorable worst-case memory use, and missing minutes are unobserved. Data-changing browser requests must originate from the same origin. The application is scoped to a local workspace.
+
+## Repository guide
+
+- `backend/ingest.py` — parsing and redaction
+- `backend/engine.py`, `catalog.py` — ML, statistics and diagnostic signatures
+- `backend/knowledge.py`, `providers.py`, `diagnosis.py` — document retrieval, LLM adapters and structured findings
+- `backend/store.py`, `main.py` — persistence, limits and API
+- `frontend/src`, `frontend/dist` — typed React source and ready-to-serve build
+- `evaluation`, `samples`, `tests` — public-data evaluation, synthetic captures and tests
+- [Interview walkthrough and resume bullets](docs/INTERVIEW.md)
+
+**Verification boundaries.** Windows launch and Docker instructions are supplied for local use. This release was executed on Linux. A hosted GitHub Actions run, native Windows run, Docker build and live provider request were not executed for this delivery. One dependency deprecation warning appears in the passing pytest transcript. External APIs use separate developer credentials. A ChatGPT or Gemini consumer subscription does not configure the adapters.
+
+### Upgrade an existing 2.0 workspace
+
+Stop 2.0 before moving its database. Copy its SQLite database into the new release's `data` folder, or point `TRACEFORGE_DB` at the existing file. Run only one local server at a time. The schema is compatible with 2.0. Saved reports keep the anomaly flags from their original run. Analyze the source capture again for a 2.1 result. Existing reference-fraction preferences carry over, and the Settings slider can be set to the new 3% default.

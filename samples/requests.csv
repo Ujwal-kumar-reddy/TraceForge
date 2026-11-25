@@ -1,0 +1,4 @@
+timestamp,level,service,message
+2026-05-14T08:00:00Z,INFO,api,Listening
+2026-05-14T08:01:00Z,ERROR,api,HTTP 429 Too Many Requests
+2026-05-14T08:01:01Z,WARN,api,Retry delayed

@@ -1,0 +1,18 @@
+{
+  "dataset": "LogHub BGL 2k",
+  "sha256": "2a819ea540909db682005c9cf948387a40729b5c2e9f19d430e29ce704825496",
+  "events": 2000,
+  "train_minutes": 965,
+  "test_minutes": 415,
+  "first_test_utc": "2005-09-01T05:29:00+00:00",
+  "labeled_positive_test_minutes": 39,
+  "confusion_tn_fp_fn_tp": [
+    339,
+    37,
+    35,
+    4
+  ],
+  "precision": 0.0975609756097561,
+  "recall": 0.10256410256410256,
+  "f1": 0.1
+}

@@ -1,0 +1,13 @@
+services:
+  traceforge:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TRACEFORGE_DB: /app/data/workspace.sqlite3
+    volumes:
+      - captures:/app/data
+volumes:
+  captures:

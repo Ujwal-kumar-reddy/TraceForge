@@ -1,0 +1,6 @@
+[
+  {"timestamp":"2026-05-14T08:00:00Z","level":"INFO","service":"api","message":"Listening on port 8080"},
+  {"timestamp":"2026-05-14T08:01:04Z","level":"ERROR","service":"catalog","message":"MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017"},
+  {"timestamp":"2026-05-14T08:01:07Z","level":"WARN","service":"gateway","message":"Retry scheduled"},
+  {"timestamp":"2026-05-14T08:01:08Z","level":"ERROR","service":"gateway","message":"HTTP 503 Service Unavailable"}
+]

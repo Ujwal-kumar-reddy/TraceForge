@@ -1,0 +1,219 @@
+2026-11-25T10:00:00 INFO [gateway] Request completed
+2026-11-25T10:00:00 INFO [gateway] Request completed
+2026-11-25T10:00:00 INFO [gateway] Request completed
+2026-11-25T10:00:00 INFO [gateway] Request completed
+2026-11-25T10:00:00 INFO [gateway] Request completed
+2026-11-25T10:01:00 INFO [gateway] Request completed
+2026-11-25T10:01:00 INFO [gateway] Request completed
+2026-11-25T10:01:00 INFO [gateway] Request completed
+2026-11-25T10:01:00 INFO [gateway] Request completed
+2026-11-25T10:01:00 INFO [gateway] Request completed
+2026-11-25T10:02:00 INFO [gateway] Request completed
+2026-11-25T10:02:00 INFO [gateway] Request completed
+2026-11-25T10:02:00 INFO [gateway] Request completed
+2026-11-25T10:02:00 INFO [gateway] Request completed
+2026-11-25T10:02:00 INFO [gateway] Request completed
+2026-11-25T10:03:00 INFO [gateway] Request completed
+2026-11-25T10:03:00 INFO [gateway] Request completed
+2026-11-25T10:03:00 INFO [gateway] Request completed
+2026-11-25T10:03:00 INFO [gateway] Request completed
+2026-11-25T10:03:00 INFO [gateway] Request completed
+2026-11-25T10:04:00 INFO [gateway] Request completed
+2026-11-25T10:04:00 INFO [gateway] Request completed
+2026-11-25T10:04:00 INFO [gateway] Request completed
+2026-11-25T10:04:00 INFO [gateway] Request completed
+2026-11-25T10:04:00 INFO [gateway] Request completed
+2026-11-25T10:05:00 INFO [gateway] Request completed
+2026-11-25T10:05:00 INFO [gateway] Request completed
+2026-11-25T10:05:00 INFO [gateway] Request completed
+2026-11-25T10:05:00 INFO [gateway] Request completed
+2026-11-25T10:05:00 INFO [gateway] Request completed
+2026-11-25T10:06:00 INFO [gateway] Request completed
+2026-11-25T10:06:00 INFO [gateway] Request completed
+2026-11-25T10:06:00 INFO [gateway] Request completed
+2026-11-25T10:06:00 INFO [gateway] Request completed
+2026-11-25T10:06:00 INFO [gateway] Request completed
+2026-11-25T10:07:00 INFO [gateway] Request completed
+2026-11-25T10:07:00 INFO [gateway] Request completed
+2026-11-25T10:07:00 INFO [gateway] Request completed
+2026-11-25T10:07:00 INFO [gateway] Request completed
+2026-11-25T10:07:00 INFO [gateway] Request completed
+2026-11-25T10:08:00 INFO [gateway] Request completed
+2026-11-25T10:08:00 INFO [gateway] Request completed
+2026-11-25T10:08:00 INFO [gateway] Request completed
+2026-11-25T10:08:00 INFO [gateway] Request completed
+2026-11-25T10:08:00 INFO [gateway] Request completed
+2026-11-25T10:09:00 INFO [gateway] Request completed
+2026-11-25T10:09:00 INFO [gateway] Request completed
+2026-11-25T10:09:00 INFO [gateway] Request completed
+2026-11-25T10:09:00 INFO [gateway] Request completed
+2026-11-25T10:09:00 INFO [gateway] Request completed
+2026-11-25T10:10:00 INFO [gateway] Request completed
+2026-11-25T10:10:00 INFO [gateway] Request completed
+2026-11-25T10:10:00 INFO [gateway] Request completed
+2026-11-25T10:10:00 INFO [gateway] Request completed
+2026-11-25T10:10:00 INFO [gateway] Request completed
+2026-11-25T10:11:00 INFO [gateway] Request completed
+2026-11-25T10:11:00 INFO [gateway] Request completed
+2026-11-25T10:11:00 INFO [gateway] Request completed
+2026-11-25T10:11:00 INFO [gateway] Request completed
+2026-11-25T10:11:00 INFO [gateway] Request completed
+2026-11-25T10:12:00 INFO [gateway] Request completed
+2026-11-25T10:12:00 INFO [gateway] Request completed
+2026-11-25T10:12:00 INFO [gateway] Request completed
+2026-11-25T10:12:00 INFO [gateway] Request completed
+2026-11-25T10:12:00 INFO [gateway] Request completed
+2026-11-25T10:13:00 INFO [gateway] Request completed
+2026-11-25T10:13:00 INFO [gateway] Request completed
+2026-11-25T10:13:00 INFO [gateway] Request completed
+2026-11-25T10:13:00 INFO [gateway] Request completed
+2026-11-25T10:13:00 INFO [gateway] Request completed
+2026-11-25T10:14:00 INFO [gateway] Request completed
+2026-11-25T10:14:00 INFO [gateway] Request completed
+2026-11-25T10:14:00 INFO [gateway] Request completed
+2026-11-25T10:14:00 INFO [gateway] Request completed
+2026-11-25T10:14:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 INFO [gateway] Request completed
+2026-11-25T10:15:00 ERROR [database] Connection timeout request 0
+2026-11-25T10:15:01 ERROR [database] Connection timeout request 1
+2026-11-25T10:15:02 ERROR [database] Connection timeout request 2
+2026-11-25T10:15:03 ERROR [database] Connection timeout request 3
+2026-11-25T10:15:04 ERROR [database] Connection timeout request 4
+2026-11-25T10:15:05 ERROR [database] Connection timeout request 5
+2026-11-25T10:15:06 ERROR [database] Connection timeout request 6
+2026-11-25T10:15:07 ERROR [database] Connection timeout request 7
+2026-11-25T10:15:08 ERROR [database] Connection timeout request 8
+2026-11-25T10:15:09 ERROR [database] Connection timeout request 9
+2026-11-25T10:15:10 ERROR [database] Connection timeout request 10
+2026-11-25T10:15:11 ERROR [database] Connection timeout request 11
+2026-11-25T10:15:12 ERROR [database] Connection timeout request 12
+2026-11-25T10:15:13 ERROR [database] Connection timeout request 13
+2026-11-25T10:15:14 ERROR [database] Connection timeout request 14
+2026-11-25T10:15:20 ERROR [payments] Payment request failed 0
+2026-11-25T10:15:21 ERROR [payments] Payment request failed 1
+2026-11-25T10:15:22 ERROR [payments] Payment request failed 2
+2026-11-25T10:15:23 ERROR [payments] Payment request failed 3
+2026-11-25T10:15:24 ERROR [payments] Payment request failed 4
+2026-11-25T10:15:25 ERROR [payments] Payment request failed 5
+2026-11-25T10:15:26 ERROR [payments] Payment request failed 6
+2026-11-25T10:15:27 ERROR [payments] Payment request failed 7
+2026-11-25T10:16:00 INFO [gateway] Request completed
+2026-11-25T10:16:00 INFO [gateway] Request completed
+2026-11-25T10:16:00 INFO [gateway] Request completed
+2026-11-25T10:16:00 INFO [gateway] Request completed
+2026-11-25T10:16:00 INFO [gateway] Request completed
+2026-11-25T10:16:00 ERROR [database] Connection timeout request 0
+2026-11-25T10:16:01 ERROR [database] Connection timeout request 1
+2026-11-25T10:16:02 ERROR [database] Connection timeout request 2
+2026-11-25T10:16:03 ERROR [database] Connection timeout request 3
+2026-11-25T10:16:04 ERROR [database] Connection timeout request 4
+2026-11-25T10:16:05 ERROR [database] Connection timeout request 5
+2026-11-25T10:16:06 ERROR [database] Connection timeout request 6
+2026-11-25T10:16:07 ERROR [database] Connection timeout request 7
+2026-11-25T10:16:08 ERROR [database] Connection timeout request 8
+2026-11-25T10:16:09 ERROR [database] Connection timeout request 9
+2026-11-25T10:16:10 ERROR [database] Connection timeout request 10
+2026-11-25T10:16:11 ERROR [database] Connection timeout request 11
+2026-11-25T10:16:12 ERROR [database] Connection timeout request 12
+2026-11-25T10:16:13 ERROR [database] Connection timeout request 13
+2026-11-25T10:16:14 ERROR [database] Connection timeout request 14
+2026-11-25T10:16:20 ERROR [payments] Payment request failed 0
+2026-11-25T10:16:21 ERROR [payments] Payment request failed 1
+2026-11-25T10:16:22 ERROR [payments] Payment request failed 2
+2026-11-25T10:16:23 ERROR [payments] Payment request failed 3
+2026-11-25T10:16:24 ERROR [payments] Payment request failed 4
+2026-11-25T10:16:25 ERROR [payments] Payment request failed 5
+2026-11-25T10:16:26 ERROR [payments] Payment request failed 6
+2026-11-25T10:16:27 ERROR [payments] Payment request failed 7
+2026-11-25T10:17:00 INFO [gateway] Request completed
+2026-11-25T10:17:00 INFO [gateway] Request completed
+2026-11-25T10:17:00 INFO [gateway] Request completed
+2026-11-25T10:17:00 INFO [gateway] Request completed
+2026-11-25T10:17:00 INFO [gateway] Request completed
+2026-11-25T10:17:00 ERROR [database] Connection timeout request 0
+2026-11-25T10:17:01 ERROR [database] Connection timeout request 1
+2026-11-25T10:17:02 ERROR [database] Connection timeout request 2
+2026-11-25T10:17:03 ERROR [database] Connection timeout request 3
+2026-11-25T10:17:04 ERROR [database] Connection timeout request 4
+2026-11-25T10:17:05 ERROR [database] Connection timeout request 5
+2026-11-25T10:17:06 ERROR [database] Connection timeout request 6
+2026-11-25T10:17:07 ERROR [database] Connection timeout request 7
+2026-11-25T10:17:08 ERROR [database] Connection timeout request 8
+2026-11-25T10:17:09 ERROR [database] Connection timeout request 9
+2026-11-25T10:17:10 ERROR [database] Connection timeout request 10
+2026-11-25T10:17:11 ERROR [database] Connection timeout request 11
+2026-11-25T10:17:12 ERROR [database] Connection timeout request 12
+2026-11-25T10:17:13 ERROR [database] Connection timeout request 13
+2026-11-25T10:17:14 ERROR [database] Connection timeout request 14
+2026-11-25T10:17:20 ERROR [payments] Payment request failed 0
+2026-11-25T10:17:21 ERROR [payments] Payment request failed 1
+2026-11-25T10:17:22 ERROR [payments] Payment request failed 2
+2026-11-25T10:17:23 ERROR [payments] Payment request failed 3
+2026-11-25T10:17:24 ERROR [payments] Payment request failed 4
+2026-11-25T10:17:25 ERROR [payments] Payment request failed 5
+2026-11-25T10:17:26 ERROR [payments] Payment request failed 6
+2026-11-25T10:17:27 ERROR [payments] Payment request failed 7
+2026-11-25T10:18:00 INFO [gateway] Request completed
+2026-11-25T10:18:00 INFO [gateway] Request completed
+2026-11-25T10:18:00 INFO [gateway] Request completed
+2026-11-25T10:18:00 INFO [gateway] Request completed
+2026-11-25T10:18:00 INFO [gateway] Request completed
+2026-11-25T10:19:00 INFO [gateway] Request completed
+2026-11-25T10:19:00 INFO [gateway] Request completed
+2026-11-25T10:19:00 INFO [gateway] Request completed
+2026-11-25T10:19:00 INFO [gateway] Request completed
+2026-11-25T10:19:00 INFO [gateway] Request completed
+2026-11-25T10:20:00 INFO [gateway] Request completed
+2026-11-25T10:20:00 INFO [gateway] Request completed
+2026-11-25T10:20:00 INFO [gateway] Request completed
+2026-11-25T10:20:00 INFO [gateway] Request completed
+2026-11-25T10:20:00 INFO [gateway] Request completed
+2026-11-25T10:21:00 INFO [gateway] Request completed
+2026-11-25T10:21:00 INFO [gateway] Request completed
+2026-11-25T10:21:00 INFO [gateway] Request completed
+2026-11-25T10:21:00 INFO [gateway] Request completed
+2026-11-25T10:21:00 INFO [gateway] Request completed
+2026-11-25T10:22:00 INFO [gateway] Request completed
+2026-11-25T10:22:00 INFO [gateway] Request completed
+2026-11-25T10:22:00 INFO [gateway] Request completed
+2026-11-25T10:22:00 INFO [gateway] Request completed
+2026-11-25T10:22:00 INFO [gateway] Request completed
+2026-11-25T10:23:00 INFO [gateway] Request completed
+2026-11-25T10:23:00 INFO [gateway] Request completed
+2026-11-25T10:23:00 INFO [gateway] Request completed
+2026-11-25T10:23:00 INFO [gateway] Request completed
+2026-11-25T10:23:00 INFO [gateway] Request completed
+2026-11-25T10:24:00 INFO [gateway] Request completed
+2026-11-25T10:24:00 INFO [gateway] Request completed
+2026-11-25T10:24:00 INFO [gateway] Request completed
+2026-11-25T10:24:00 INFO [gateway] Request completed
+2026-11-25T10:24:00 INFO [gateway] Request completed
+2026-11-25T10:25:00 INFO [gateway] Request completed
+2026-11-25T10:25:00 INFO [gateway] Request completed
+2026-11-25T10:25:00 INFO [gateway] Request completed
+2026-11-25T10:25:00 INFO [gateway] Request completed
+2026-11-25T10:25:00 INFO [gateway] Request completed
+2026-11-25T10:26:00 INFO [gateway] Request completed
+2026-11-25T10:26:00 INFO [gateway] Request completed
+2026-11-25T10:26:00 INFO [gateway] Request completed
+2026-11-25T10:26:00 INFO [gateway] Request completed
+2026-11-25T10:26:00 INFO [gateway] Request completed
+2026-11-25T10:27:00 INFO [gateway] Request completed
+2026-11-25T10:27:00 INFO [gateway] Request completed
+2026-11-25T10:27:00 INFO [gateway] Request completed
+2026-11-25T10:27:00 INFO [gateway] Request completed
+2026-11-25T10:27:00 INFO [gateway] Request completed
+2026-11-25T10:28:00 INFO [gateway] Request completed
+2026-11-25T10:28:00 INFO [gateway] Request completed
+2026-11-25T10:28:00 INFO [gateway] Request completed
+2026-11-25T10:28:00 INFO [gateway] Request completed
+2026-11-25T10:28:00 INFO [gateway] Request completed
+2026-11-25T10:29:00 INFO [gateway] Request completed
+2026-11-25T10:29:00 INFO [gateway] Request completed
+2026-11-25T10:29:00 INFO [gateway] Request completed
+2026-11-25T10:29:00 INFO [gateway] Request completed
+2026-11-25T10:29:00 INFO [gateway] Request completed
