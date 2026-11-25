@@ -1,4 +1,4 @@
-# TraceForge 2.1
+# TraceForge 2.2
 
 A local-first investigation workspace for application logs and stack traces. Upload a capture, inspect unusual minutes, follow a recurring failure back to its original event, and export a cited investigation. The included React frontend runs from the Python server. The default workflow works without a provider account, GPU or model download.
 
@@ -6,7 +6,7 @@ A local-first investigation workspace for application logs and stack traces. Upl
 
 ## Publish on GitHub and Render
 
-Use the included [deployment guide](docs/RENDER.md) and root-level `render.yaml`. The public demo runs analysis, built-in retrieval and exports without shared history or provider credentials.
+Update the existing GitHub repository and Render service using the [deployment guide](docs/RENDER.md). Public demo analysis and exports work without provider credentials. The server enables optional, access-code-protected Groq when configured.
 
 ## Run on Windows
 
@@ -84,13 +84,18 @@ The knowledge base starts with nine project-authored reference notes linked to o
 2. Chunk by word boundaries into up to 120 words with a stride of 95. Assign a document-and-chunk ID.
 3. Fit a character 3–5-gram TF-IDF embedding space on the current chunks. Project the leading failure into that same space.
 4. Rank by cosine similarity. Return at most three chunks above 0.08. The score is lexical similarity. Identifiers and error names match well, while paraphrases may be missed.
-5. With per-run consent, send bounded representative events, retrieved chunks and the output schema to the selected provider. On return, validate the structured fields and check event and citation IDs against the supplied context. The frontend resolves links from stored source metadata.
+5. With per-run consent, send bounded representative events, retrieved chunks and the output schema to the selected provider alongside ML counts and cluster findings. On return, validate the structured fields and check event and citation IDs against the supplied context. The frontend resolves links from stored source metadata.
 6. Without consent, a key, or a valid provider response, show a labelled **Local ML + rules** diagnosis, with the reason recorded in the report. Reference validation checks provenance. It cannot establish that a generated explanation is true.
 
-To enable an external provider, copy `.env.example` to `.env`. Set `OPENAI_API_KEY` or `GEMINI_API_KEY` on the server, restart it, choose the matching provider under **Settings**, and save. The default model strings are `gpt-4o-mini` and `gemini-2.5-flash`. Override them with a model your account can access. **Test connection** sends a small test request without capture contents. External calls may incur provider charges. Each investigation requires its own opt-in in the analyzer.
+For Groq locally, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and restart. In **Settings**, select **Groq** and save. Use **Test connection** for a small provider request that contains zero log excerpts. Leave model override blank to use `GROQ_MODEL` or its default `openai/gpt-oss-20b`. OpenAI and Gemini remain available through their existing keys.
+
+In **Error analyzer**, check the consent box to send selected redacted events, retrieved chunks and computed ML findings for that run. The **AI investigation** panel displays the provider, model, result provenance and links to the report’s supporting events and sources. Provider errors leave the rule-based report available. Groq calls are limited to five per rolling minute and 30 per rolling hour per server process, with an output token cap and no retries. On a public deployment, the application additionally requires an operator-issued access code and keeps the report session-only. Groq uses its OpenAI-compatible JSON mode and validates the response against the existing finding schema and source identifiers.
 
 | Environment variable | Purpose |
 |---|---|
+| GROQ_API_KEY | Server-side Groq bearer credential |
+| GROQ_MODEL | Server default model for Groq, initially openai/gpt-oss-20b |
+| TRACEFORGE_GROQ_DEMO_TOKEN | Random access code of 24–256 characters for Groq in public demo mode |
 | OPENAI_API_KEY | Server-side bearer credential for the OpenAI chat adapter |
 | GEMINI_API_KEY | Server-side credential for the Gemini generateContent adapter |
 | TRACEFORGE_DB | Local SQLite path, default data/workspace.sqlite3 |
@@ -151,10 +156,10 @@ With Docker Desktop running, use `docker compose up --build`, open **http://127.
 | Area | Result for this release |
 |---|---|
 | Local installation | Installed pinned Python dependencies in a clean Linux Python 3.12 environment. |
-| Backend and ML | 40 pytest cases passed. One upstream TestClient deprecation warning. Full transcript in docs/pytest-results.txt. |
+| Backend and ML | 49 pytest cases passed. One upstream TestClient deprecation warning. Full transcript in docs/pytest-results.txt. |
 | Frontend | Clean npm install, strict TypeScript check and Vite production build passed. Build output in docs/frontend-build.txt. |
 | Browser | Desktop Chromium and a 390 px mobile viewport passed upload, export, filters, navigation, document management, settings and history flows. Screenshots are real captures in docs/screenshots. Mobile checks used viewport emulation. |
-| External inference | OpenAI and Gemini request/response shapes tested with mocked HTTP transport. Live authentication, quota, model availability and generated quality require a configured key. |
+| External inference | OpenAI, Gemini and Groq request/response shapes tested with mocked HTTP transport. Live authentication, quota, model availability and generated quality require a configured key. |
 | Deployment | Windows launcher, Compose and CI configuration supplied. Native Windows execution, Docker execution and hosted CI were unverified. |
 | Outstanding | Multi-user authentication, streaming ingestion, persistent cross-capture learning, dense retrieval and PostgreSQL storage remain future work. |
 

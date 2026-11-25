@@ -1,6 +1,22 @@
 # Publish and deploy TraceForge
 
-The ZIP builds and runs with the included frontend. Keep `frontend/dist` in Git. Use the extracted **TraceForge-v2.1** folder as your repository root. The first level in GitHub should contain `render.yaml`, `requirements.txt`, `backend`, `frontend` and `sample.log`.
+The ZIP builds and runs with the included frontend. Keep `frontend/dist` in Git. Use the extracted existing **TraceForge** folder as your repository root. The first level in GitHub should contain `render.yaml`, `requirements.txt`, `backend`, `frontend` and `sample.log`.
+
+## Update an existing deployment
+
+In the existing Git checkout, copy in the changed 2.2 source files and built frontend. Preserve your repository metadata. If you make further frontend edits, run `npm ci` and `npm run build` inside `frontend` before staging the build. From the repository root, run:
+
+```powershell
+git status
+git add -A -- backend frontend tests .env.example render.yaml compose.yaml README.md docs/RENDER.md docs/pytest-results.txt docs/frontend-build.txt docs/browser-results.txt
+git diff --cached --stat
+git commit -m "Integrate Groq in TraceForge 2.2"
+git push
+```
+
+In your existing Render web service, open **Environment**, add `GROQ_API_KEY` and a separate random `TRACEFORGE_GROQ_DEMO_TOKEN` of at least 24 characters, and set `GROQ_MODEL=openai/gpt-oss-20b`. The model can be overridden with another compatible Groq model. Keep `TRACEFORGE_PUBLIC_DEMO=1`. Wait for the latest commit to deploy, or use **Manual Deploy → Deploy latest commit** if auto-deploy is disabled. Use the existing Render URL.
+
+Use a synthetic sample to verify both paths. Analyze once with consent unchecked and confirm the local result. Analyze again with consent checked and enter your AI access code. The AI investigation panel should identify Groq and the configured model if inference succeeds. The access code is separate from your Groq API key. Only share the demo access code with people authorized to use your provider quota.
 
 ## 1. Publish the public GitHub repository
 
@@ -9,7 +25,7 @@ Create an empty **public** repository named `traceforge` on GitHub. Leave GitHub
 ```powershell
 git init
 git add .
-git commit -m "Release TraceForge 2.1"
+git commit -m "Release TraceForge 2.2"
 git branch -M main
 git remote add origin https://github.com/YOUR_USERNAME/traceforge.git
 git push -u origin main
@@ -36,7 +52,7 @@ Open the [Render dashboard](https://dashboard.render.com/). Choose **New → Blu
 | `OPENBLAS_NUM_THREADS` | `1` |
 | `OMP_NUM_THREADS` | `1` |
 
-Render supplies `PORT`, `RENDER_EXTERNAL_HOSTNAME` and `RENDER_EXTERNAL_URL`. No credentials, database URL, Gemini key or OpenAI key are needed for the Render demo. The public deployment analyzes data on its server, offers built-in retrieval and allows exports. It does not save investigations, accept shared settings or knowledge-base edits, or contact AI providers. Use synthetic inputs for the public demo. The Windows launcher includes the full local experience with history, editable documents, settings and optional provider integration.
+Render supplies `PORT`, `RENDER_EXTERNAL_HOSTNAME` and `RENDER_EXTERNAL_URL`. The public deployment analyzes logs on its server, offers built-in retrieval and allows exports. Reports are session-only. Shared settings and knowledge-base edits are disabled. Groq runs only when both server credentials are configured and the user consents and supplies the demo access code. Use synthetic inputs for the public demo. The Windows launcher includes the full local experience with history, editable documents, settings and optional provider integration.
 
 ## 3. Verify the actual submission links
 

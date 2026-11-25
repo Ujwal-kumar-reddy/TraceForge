@@ -169,7 +169,7 @@ function App() {
           <HardDrive size={16} />
           <div>
             {cfg?.public_demo ? "Session only" : "Local workspace"}
-            <small>TraceForge / v2.1</small>
+            <small>TraceForge / v2.2</small>
           </div>
         </div>
       </aside>

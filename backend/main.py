@@ -2,6 +2,7 @@ from collections import deque
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from hmac import compare_digest
 from threading import Lock, BoundedSemaphore
 from typing import Literal
 import json, logging, os, sqlite3, time, uuid
@@ -11,9 +12,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from . import store
-from .diagnosis import diagnose, PROVIDERS, request as ask
+from .diagnosis import diagnose
+from .providers import ProviderFailure, has_key, provider_model, request as ask
 from .engine import analyze
 from .anomaly import DEFAULT_FRACTION
 from .ingest import redact
@@ -39,7 +41,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="TraceForge", version="2.1", lifespan=lifespan)
+app = FastAPI(title="TraceForge", version="2.2", lifespan=lifespan)
 log = logging.getLogger("traceforge")
 slots = BoundedSemaphore(2)
 calls = deque()
@@ -108,11 +110,15 @@ class Input(BaseModel):
     logs: str = Field(min_length=1, max_length=2000000)
     format: Literal["text", "json", "csv"] = "text"
     consent: bool = False
+    consent_provider: Literal["openai", "gemini", "groq"] | None = None
+    ai_access_code: SecretStr = Field(default=SecretStr(""), max_length=256)
 
 
 class Settings(BaseModel):
-    provider: Literal["local", "openai", "gemini"] = "local"
-    model: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9._-]*$")
+    provider: Literal["local", "openai", "gemini", "groq"] = "local"
+    model: str = Field(
+        default="", max_length=100, pattern=r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$|^$"
+    )
     fraction: float = Field(default=DEFAULT_FRACTION, ge=0.01, le=0.3)
     retain: bool = True
     theme: Literal["graphite", "contrast"] = "graphite"
@@ -163,7 +169,8 @@ def sample():
 
 
 @app.post("/api/analyze")
-def run(body: Input):
+def run(body: Input, response: Response):
+    response.headers["Cache-Control"] = "no-store"
     limit()
     if not slots.acquire(blocking=False):
         raise HTTPException(429, "Analysis busy. Retry shortly.")
@@ -176,8 +183,26 @@ def run(body: Input):
         except (ValueError, RecursionError) as e:
             raise HTTPException(422, str(e))
         provider = s["provider"]
-        model = s["model"] or PROVIDERS.get(provider, ("", ""))[1]
-        report.update(diagnose(report, documents(), provider, model, body.consent))
+        model = provider_model(provider, s["model"])
+        consent = body.consent and body.consent_provider in (None, provider)
+        access_code = public_ai_code()
+        denied = (
+            PUBLIC_DEMO
+            and provider == "groq"
+            and consent
+            and not (
+                access_code
+                and compare_digest(
+                    access_code.encode(),
+                    body.ai_access_code.get_secret_value().encode(),
+                )
+            )
+        )
+        report.update(
+            diagnose(
+                report, documents(), provider, model, consent, access_denied=denied
+            )
+        )
         report.update(
             id=uuid.uuid4().hex,
             created=datetime.now(timezone.utc).isoformat(),
@@ -284,18 +309,36 @@ def del_doc(id: int):
     return {"deleted": True}
 
 
+def public_ai_code():
+    # Require a sufficiently long shared code to enable Groq in public demo mode.
+    code = os.getenv("TRACEFORGE_GROQ_DEMO_TOKEN", "").strip()
+    return code if 24 <= len(code) <= 256 else ""
+
+
 @app.get("/api/settings")
 def config():
     if PUBLIC_DEMO:
-        return store.DEFAULT | {"retain": False, "public_demo": True}
-    return store.settings()
+        enabled = bool(public_ai_code()) and has_key("groq")
+        settings = store.DEFAULT | {
+            "retain": False,
+            "public_demo": True,
+            "provider": "groq" if enabled else "local",
+            "ai_access_required": enabled,
+        }
+    else:
+        settings = store.settings()
+    provider = settings["provider"]
+    return settings | {
+        "ai_model": provider_model(provider, settings["model"]) or None,
+        "ai_configured": has_key(provider),
+    }
 
 
 @app.put("/api/settings")
 def configure(s: Settings):
     with store.db() as c:
         c.execute("UPDATE config SET data=? WHERE id=1", (s.model_dump_json(),))
-    return s
+    return config()
 
 
 @app.post("/api/connection")
@@ -308,10 +351,14 @@ def connection(s: Settings):
     try:
         ask(
             s.provider,
-            s.model or PROVIDERS[s.provider][1],
+            provider_model(s.provider, s.model),
             {"task": 'Return {"ok":true}. Connectivity check only.'},
         )
-    except Exception:
+    except ProviderFailure as exc:
+        raise HTTPException(
+            429 if exc.status == "rate_limited" else 502, str(exc)
+        ) from exc
+    except (ValueError, KeyError, TypeError, IndexError):
         raise HTTPException(
             502, "Provider test failed. Check server key, model, quota and network."
         )

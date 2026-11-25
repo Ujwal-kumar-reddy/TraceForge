@@ -161,7 +161,8 @@ export function Analyzer({
 }) {
   const [raw, set] = useState(""),
     [fmt, format] = useState("text"),
-    [consent, allow] = useState(false);
+    [consent, allow] = useState(false),
+    [accessCode, setAccessCode] = useState("");
   return (
     <Panel title="Capture input" detail="UP TO 2 MB · 5,000 RECORDS">
       <div className="form">
@@ -220,6 +221,13 @@ export function Analyzer({
           />
         </label>
         {cfg.provider !== "local" && (
+          <small>
+            {cfg.provider === "groq" ? "Groq" : cfg.provider} ·{" "}
+            {cfg.ai_model || cfg.model} ·{" "}
+            {cfg.ai_configured ? "Key configured" : "Server key missing"}
+          </small>
+        )}
+        {cfg.provider !== "local" && (
           <label className="check">
             <input
               type="checkbox"
@@ -230,10 +238,26 @@ export function Analyzer({
             {cfg.provider} for this run. Redaction can miss sensitive data.
           </label>
         )}
+        {consent && cfg.ai_access_required && (
+          <label>
+            AI access code
+            <input
+              type="password"
+              autoComplete="off"
+              maxLength={256}
+              value={accessCode}
+              onChange={(e) => setAccessCode(e.target.value)}
+            />
+          </label>
+        )}
         <div className="actions">
           <button
             className="primary"
-            disabled={busy || !raw.trim()}
+            disabled={
+              busy ||
+              !raw.trim() ||
+              (consent && cfg.ai_access_required && !accessCode)
+            }
             onClick={() =>
               act(async () => {
                 await done(
@@ -241,9 +265,18 @@ export function Analyzer({
                     logs: raw,
                     format: fmt,
                     consent,
+                    consent_provider:
+                      consent && cfg.provider !== "local"
+                        ? cfg.provider
+                        : undefined,
+                    ai_access_code:
+                      consent && cfg.ai_access_required
+                        ? accessCode
+                        : undefined,
                   }),
                 );
                 allow(false);
+                setAccessCode("");
               })
             }
           >
@@ -411,10 +444,60 @@ export function Incident({ r }: { r: Report }) {
         </div>
         <h2>{f.title}</h2>
         <p>{f.explanation}</p>
-        <small>
-          {r.origin} · {r.reason}
-        </small>
+        <small>{r.origin}</small>
       </div>
+      <Panel
+        title="AI investigation"
+        detail={
+          r.ai?.status === "generated"
+            ? "LLM GENERATED"
+            : r.ai
+              ? "LOCAL ML + RULES"
+              : "SAVED REPORT"
+        }
+      >
+        <div className="copy">
+          <p>
+            <strong>
+              {r.ai?.provider === "groq"
+                ? "Groq"
+                : r.ai?.provider === "local"
+                  ? "Local analysis"
+                  : r.ai?.provider || r.origin}
+            </strong>
+            {r.ai?.model && (
+              <>
+                {" "}
+                · <code>{r.ai.model}</code>
+              </>
+            )}
+          </p>
+          <p>{r.reason}</p>
+          <p>
+            <button
+              onClick={() =>
+                document.getElementById("supporting-events")?.scrollIntoView()
+              }
+            >
+              {f.evidence.length} supporting{" "}
+              {f.evidence.length === 1 ? "event" : "events"}
+            </button>
+            {" · "}
+            <button
+              onClick={() =>
+                document.getElementById("retrieved-sources")?.scrollIntoView()
+              }
+            >
+              {r.sources.length} retrieved{" "}
+              {r.sources.length === 1 ? "source" : "sources"}
+            </button>
+          </p>
+          <small>Event IDs {f.evidence.map((id) => `#${id}`).join(", ")}</small>
+          {r.sources.length > 0 && (
+            <p>{r.sources.map((source) => source.title).join(" · ")}</p>
+          )}
+        </div>
+      </Panel>
       <div className="split">
         <Panel title="Probable root cause">
           <div className="copy">
@@ -472,18 +555,20 @@ export function Incident({ r }: { r: Report }) {
           <p className="empty">No error signatures in this capture.</p>
         )}
       </Panel>
-      <Panel title="Supporting events" detail="REDACTED INPUT">
-        {r.logs
-          .filter((e) => f.evidence.includes(e.id))
-          .map((e) => (
-            <div className="copy" key={e.id}>
-              <small>
-                EVENT #{e.id} · {e.service}
-              </small>
-              <pre>{e.message}</pre>
-            </div>
-          ))}
-      </Panel>
+      <div id="supporting-events">
+        <Panel title="Supporting events" detail="REDACTED INPUT">
+          {r.logs
+            .filter((e) => f.evidence.includes(e.id))
+            .map((e) => (
+              <div className="copy" key={e.id}>
+                <small>
+                  EVENT #{e.id} · {e.service}
+                </small>
+                <pre>{e.message}</pre>
+              </div>
+            ))}
+        </Panel>
+      </div>
       <Panel title="Related failures" detail="GROUPED SIGNATURES">
         {r.groups.map((g) => (
           <details key={g.id}>
@@ -510,29 +595,31 @@ export function Incident({ r }: { r: Report }) {
             : "No cross-service error pair within two minutes."}
         </p>
       </Panel>
-      <Panel title="Retrieved documentation" detail="SOURCE EXCERPTS">
-        {r.sources.map((c) => (
-          <div className="copy" key={c.id}>
-            <small>
-              CHUNK {c.id} ·{" "}
-              {f.references.includes(c.id) ? "REFERENCED" : "RETRIEVED"}
-            </small>
-            <h3>
-              {c.url ? (
-                <a href={c.url} target="_blank" rel="noreferrer">
-                  {c.title} ↗
-                </a>
-              ) : (
-                c.title
-              )}
-            </h3>
-            <p>{c.text}</p>
-          </div>
-        ))}
-        {!r.sources.length && (
-          <p className="empty">No matching source found.</p>
-        )}
-      </Panel>
+      <div id="retrieved-sources">
+        <Panel title="Retrieved documentation" detail="SOURCE EXCERPTS">
+          {r.sources.map((c) => (
+            <div className="copy" key={c.id}>
+              <small>
+                CHUNK {c.id} ·{" "}
+                {f.references.includes(c.id) ? "REFERENCED" : "RETRIEVED"}
+              </small>
+              <h3>
+                {c.url ? (
+                  <a href={c.url} target="_blank" rel="noreferrer">
+                    {c.title} ↗
+                  </a>
+                ) : (
+                  c.title
+                )}
+              </h3>
+              <p>{c.text}</p>
+            </div>
+          ))}
+          {!r.sources.length && (
+            <p className="empty">No matching source found.</p>
+          )}
+        </Panel>
+      </div>
       <Panel title="Limits of this capture">
         <p className="copy">
           {f.limitations}　{r.missing_time} events without a timestamp.{" "}
@@ -742,6 +829,7 @@ export function Settings({
             <option value="local">Local ML + rules</option>
             <option value="openai">OpenAI</option>
             <option value="gemini">Gemini</option>
+            <option value="groq">Groq</option>
           </select>
         </label>
         {s.provider !== "local" && (
@@ -750,7 +838,13 @@ export function Settings({
             <input
               value={s.model}
               placeholder={
-                s.provider === "gemini" ? "gemini-2.5-flash" : "gpt-4o-mini"
+                s.provider === cfg.provider && cfg.ai_model
+                  ? cfg.ai_model
+                  : s.provider === "groq"
+                    ? "openai/gpt-oss-20b"
+                    : s.provider === "gemini"
+                      ? "gemini-2.5-flash"
+                      : "gpt-4o-mini"
               }
               onChange={(e) => set({ ...s, model: e.target.value })}
             />

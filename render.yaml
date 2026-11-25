@@ -15,3 +15,7 @@ services:
         value: "1"
       - key: OMP_NUM_THREADS
         value: "1"
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      # Set GROQ_API_KEY and TRACEFORGE_GROQ_DEMO_TOKEN in the existing
+      # service's Environment dashboard to enable gated Groq investigations.

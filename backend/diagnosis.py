@@ -1,4 +1,3 @@
-from .providers import PROVIDERS
 import json
 import re
 from typing import Literal
@@ -26,10 +25,10 @@ class Finding(BaseModel):
     limitations: str
 
 
-from .providers import request
+from .providers import PROVIDERS, ProviderFailure, request
 
 
-def diagnose(report, docs, provider, model, consent):
+def diagnose(report, docs, provider, model, consent, *, access_denied=False):
     groups = report["groups"]
     selected = [g["evidence"][0] for g in groups[:8]]
     if not selected:
@@ -112,7 +111,15 @@ def diagnose(report, docs, provider, model, consent):
     )
     origin = "Local ML + rules"
     reason = "External analysis disabled for this run."
-    if provider in PROVIDERS and consent:
+    status = "local" if provider == "local" else "consent_required"
+    if status == "consent_required":
+        reason = "AI consent was not given for this provider. Local findings shown."
+    if access_denied:
+        status = "access_denied"
+        reason = (
+            "The public demo requires a valid AI access code. Local findings shown."
+        )
+    elif provider in PROVIDERS and consent:
         try:
             payload = {
                 "events": [
@@ -121,10 +128,26 @@ def diagnose(report, docs, provider, model, consent):
                         "service": r["service"],
                         "message": r["message"][:1600],
                         "level": r["level"],
+                        "cluster": r["cluster"],
+                        "anomalous_minute": r["anomaly"],
                     }
                     for r in rows
                 ],
                 "documents": citations,
+                "ml_findings": {
+                    "total_events": report["total"],
+                    "error_events": report["errors"],
+                    "anomalous_minutes": report["anomalies"],
+                    "anomaly_method": report["anomaly_status"],
+                    "clusters": [
+                        {
+                            "id": g["id"],
+                            "count": g["count"],
+                            "evidence_id": g["evidence"][0],
+                        }
+                        for g in groups[:8]
+                    ],
+                },
                 "schema": Finding.model_json_schema(),
             }
             result = Finding.model_validate_json(
@@ -136,14 +159,25 @@ def diagnose(report, docs, provider, model, consent):
                 raise ValueError("Unknown evidence reference.")
             if re.search(r"https?://", result.model_dump_json(), re.I):
                 raise ValueError("Unexpected URL.")
+            status = "generated"
             f, origin, reason = (
                 result,
                 provider + " / " + model,
                 "Validated provider response.",
             )
+        except ProviderFailure as exc:
+            status = exc.status
+            reason = str(exc) + " Local findings shown."
         except (ValueError, KeyError, IndexError, TypeError, httpx.HTTPError):
-            reason = "Provider key missing, provider unavailable, or response failed validation. Local findings shown."
-    return dict(finding=f.model_dump(), sources=citations, origin=origin, reason=reason)
+            status = "invalid_response"
+            reason = "The provider response failed validation. Local findings shown."
+    return dict(
+        finding=f.model_dump(),
+        sources=citations,
+        origin=origin,
+        reason=reason,
+        ai={"provider": provider, "model": model or None, "status": status},
+    )
 
 
 def redact_output(raw):

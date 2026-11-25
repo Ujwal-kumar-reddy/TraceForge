@@ -21,7 +21,7 @@ def redact(s):
     s = SECRET.sub(r"\1[redacted]", str(s))
     s = re.sub(r"(://)[^\s/@]+:[^\s/@]+@", r"\1[redacted]@", s)
     return re.sub(
-        r"\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b",
+        r"\b(?:gsk_[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|eyJ[\w-]+\.[\w-]+\.[\w-]+)\b",
         "[redacted]",
         s,
     )

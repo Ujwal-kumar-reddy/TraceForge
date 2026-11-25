@@ -60,6 +60,7 @@ export interface Report {
   groups: Group[];
   timeline: Bucket[];
   finding: Finding;
+  ai?: { provider: string; model: string | null; status: string };
   origin: string;
   reason: string;
   anomaly_status: string;
@@ -91,6 +92,9 @@ export interface Config {
   fraction: number;
   retain: boolean;
   public_demo?: boolean;
+  ai_access_required?: boolean;
+  ai_model?: string | null;
+  ai_configured?: boolean;
   theme: string;
 }
 export async function api<T>(

@@ -49,7 +49,11 @@ def exercise():
                 page.on("dialog", lambda d: d.accept())
                 page.goto(base)
                 expect(page.get_by_text("219", exact=True)).to_be_visible()
-                shot = ROOT / "docs" / "screenshots"
+                shot = Path(
+                    os.getenv(
+                        "TRACEFORGE_SCREENSHOT_DIR", ROOT / "docs" / "screenshots"
+                    )
+                )
                 shot.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(shot / "overview.png"), full_page=True)
                 page.get_by_label("Inspect minute", exact=True).fill("16")
@@ -62,6 +66,9 @@ def exercise():
                     page.get_by_role("heading", name="MongoDB connection failure")
                 ).to_be_visible()
                 expect(page.get_by_text("SOURCE EXCERPTS")).to_be_visible()
+                expect(
+                    page.get_by_role("heading", name="AI investigation")
+                ).to_be_visible()
                 page.screenshot(path=str(shot / "investigation.png"), full_page=True)
                 with page.expect_download() as dl:
                     page.get_by_role("button", name="Export JSON report").click()
