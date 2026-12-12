@@ -10,7 +10,7 @@ DEFAULT = {
     "provider": "local",
     "model": "",
     "fraction": DEFAULT_FRACTION,
-    "retain": True,
+    "retain": False,
     "theme": "graphite",
 }
 
@@ -39,7 +39,22 @@ def init():
         c.execute("BEGIN IMMEDIATE")
         if not c.execute("SELECT 1 FROM config").fetchone():
             c.executemany("INSERT INTO docs(title,url,body) VALUES(?,?,?)", SEEDS)
+            c.execute("PRAGMA user_version=3")
             c.execute("INSERT INTO config VALUES(1,?)", (json.dumps(DEFAULT),))
+
+        elif c.execute("PRAGMA user_version").fetchone()[0] < 3:
+            old = json.loads(
+                c.execute("SELECT data FROM config WHERE id=1").fetchone()[0]
+            )
+            old["retain"] = False
+            c.execute("UPDATE config SET data=? WHERE id=1", (json.dumps(old),))
+            # Preserve custom docs and deliberate deletions from the original set.
+            for row in SEEDS[9:]:
+                if not c.execute(
+                    "SELECT 1 FROM docs WHERE url=?", (row[1],)
+                ).fetchone():
+                    c.execute("INSERT INTO docs(title,url,body) VALUES(?,?,?)", row)
+            c.execute("PRAGMA user_version=3")
 
 
 def settings():

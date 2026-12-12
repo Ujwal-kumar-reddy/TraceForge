@@ -5,6 +5,30 @@ import re
 # pattern, category, title, plausible mechanism, verification, alternative
 RULES = [
     (
+        r"cannot find module|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND",
+        "Node.js",
+        "Module resolution failed",
+        "The runtime could not locate the requested module.",
+        "Check the exact import path, capitalization and dependencies installed in the running release.",
+        "The build may exclude a runtime dependency.",
+    ),
+    (
+        r"deploy(?:ment)? failed|build failed|no open ports detected",
+        "Deployment",
+        "Deployment failure",
+        "A build or startup step may have failed.",
+        "Locate the first failed build step and compare the start command and port with the service configuration.",
+        "A required environment variable may be missing.",
+    ),
+    (
+        r"(?<!postgresql )(?<!postgres )\bdeadlock\b(?!.*(?:postgres|40p01))",
+        "Database",
+        "Database deadlock",
+        "Transactions may be waiting on each other.",
+        "Compare lock acquisition order between transactions.",
+        "Long transactions can increase contention.",
+    ),
+    (
         r"deadlock|40p01",
         "PostgreSQL",
         "Database deadlock",
@@ -154,7 +178,7 @@ for code, name, cause, step in [
             f"HTTP {code} · {name}",
             cause,
             step,
-            "A gateway may have produced the response before the application handled the request.",
+            "The response might originate outside the application handler.",
         )
     )
 RULES = [(re.compile(p, re.I), *rest) for p, *rest in RULES]

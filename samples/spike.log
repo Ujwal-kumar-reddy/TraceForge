@@ -1,0 +1,210 @@
+2026-12-12T10:00:00Z INFO [api] Request complete
+2026-12-12T10:00:01Z INFO [api] Request complete
+2026-12-12T10:00:02Z INFO [api] Request complete
+2026-12-12T10:00:03Z INFO [api] Request complete
+2026-12-12T10:00:04Z INFO [api] Request complete
+2026-12-12T10:01:00Z INFO [api] Request complete
+2026-12-12T10:01:01Z INFO [api] Request complete
+2026-12-12T10:01:02Z INFO [api] Request complete
+2026-12-12T10:01:03Z INFO [api] Request complete
+2026-12-12T10:01:04Z INFO [api] Request complete
+2026-12-12T10:02:00Z INFO [api] Request complete
+2026-12-12T10:02:01Z INFO [api] Request complete
+2026-12-12T10:02:02Z INFO [api] Request complete
+2026-12-12T10:02:03Z INFO [api] Request complete
+2026-12-12T10:02:04Z INFO [api] Request complete
+2026-12-12T10:03:00Z INFO [api] Request complete
+2026-12-12T10:03:01Z INFO [api] Request complete
+2026-12-12T10:03:02Z INFO [api] Request complete
+2026-12-12T10:03:03Z INFO [api] Request complete
+2026-12-12T10:03:04Z INFO [api] Request complete
+2026-12-12T10:04:00Z INFO [api] Request complete
+2026-12-12T10:04:01Z INFO [api] Request complete
+2026-12-12T10:04:02Z INFO [api] Request complete
+2026-12-12T10:04:03Z INFO [api] Request complete
+2026-12-12T10:04:04Z INFO [api] Request complete
+2026-12-12T10:05:00Z INFO [api] Request complete
+2026-12-12T10:05:01Z INFO [api] Request complete
+2026-12-12T10:05:02Z INFO [api] Request complete
+2026-12-12T10:05:03Z INFO [api] Request complete
+2026-12-12T10:05:04Z INFO [api] Request complete
+2026-12-12T10:06:00Z INFO [api] Request complete
+2026-12-12T10:06:01Z INFO [api] Request complete
+2026-12-12T10:06:02Z INFO [api] Request complete
+2026-12-12T10:06:03Z INFO [api] Request complete
+2026-12-12T10:06:04Z INFO [api] Request complete
+2026-12-12T10:07:00Z INFO [api] Request complete
+2026-12-12T10:07:01Z INFO [api] Request complete
+2026-12-12T10:07:02Z INFO [api] Request complete
+2026-12-12T10:07:03Z INFO [api] Request complete
+2026-12-12T10:07:04Z INFO [api] Request complete
+2026-12-12T10:08:00Z INFO [api] Request complete
+2026-12-12T10:08:01Z INFO [api] Request complete
+2026-12-12T10:08:02Z INFO [api] Request complete
+2026-12-12T10:08:03Z INFO [api] Request complete
+2026-12-12T10:08:04Z INFO [api] Request complete
+2026-12-12T10:09:00Z INFO [api] Request complete
+2026-12-12T10:09:01Z INFO [api] Request complete
+2026-12-12T10:09:02Z INFO [api] Request complete
+2026-12-12T10:09:03Z INFO [api] Request complete
+2026-12-12T10:09:04Z INFO [api] Request complete
+2026-12-12T10:10:00Z INFO [api] Request complete
+2026-12-12T10:10:01Z INFO [api] Request complete
+2026-12-12T10:10:02Z INFO [api] Request complete
+2026-12-12T10:10:03Z INFO [api] Request complete
+2026-12-12T10:10:04Z INFO [api] Request complete
+2026-12-12T10:11:00Z INFO [api] Request complete
+2026-12-12T10:11:01Z INFO [api] Request complete
+2026-12-12T10:11:02Z INFO [api] Request complete
+2026-12-12T10:11:03Z INFO [api] Request complete
+2026-12-12T10:11:04Z INFO [api] Request complete
+2026-12-12T10:12:00Z INFO [api] Request complete
+2026-12-12T10:12:01Z INFO [api] Request complete
+2026-12-12T10:12:02Z INFO [api] Request complete
+2026-12-12T10:12:03Z INFO [api] Request complete
+2026-12-12T10:12:04Z INFO [api] Request complete
+2026-12-12T10:13:00Z INFO [api] Request complete
+2026-12-12T10:13:01Z INFO [api] Request complete
+2026-12-12T10:13:02Z INFO [api] Request complete
+2026-12-12T10:13:03Z INFO [api] Request complete
+2026-12-12T10:13:04Z INFO [api] Request complete
+2026-12-12T10:14:00Z INFO [api] Request complete
+2026-12-12T10:14:01Z INFO [api] Request complete
+2026-12-12T10:14:02Z INFO [api] Request complete
+2026-12-12T10:14:03Z INFO [api] Request complete
+2026-12-12T10:14:04Z INFO [api] Request complete
+2026-12-12T10:15:00Z INFO [api] Request complete
+2026-12-12T10:15:01Z INFO [api] Request complete
+2026-12-12T10:15:02Z INFO [api] Request complete
+2026-12-12T10:15:03Z INFO [api] Request complete
+2026-12-12T10:15:04Z INFO [api] Request complete
+2026-12-12T10:15:05Z ERROR [orders] HTTP 503 request_id=req-15-0
+2026-12-12T10:15:06Z ERROR [orders] HTTP 503 request_id=req-15-1
+2026-12-12T10:15:07Z ERROR [orders] HTTP 503 request_id=req-15-2
+2026-12-12T10:15:08Z ERROR [orders] HTTP 503 request_id=req-15-3
+2026-12-12T10:15:09Z ERROR [orders] HTTP 503 request_id=req-15-4
+2026-12-12T10:15:10Z ERROR [orders] HTTP 503 request_id=req-15-5
+2026-12-12T10:15:11Z ERROR [orders] HTTP 503 request_id=req-15-6
+2026-12-12T10:15:12Z ERROR [orders] HTTP 503 request_id=req-15-7
+2026-12-12T10:15:13Z ERROR [orders] HTTP 503 request_id=req-15-8
+2026-12-12T10:15:14Z ERROR [orders] HTTP 503 request_id=req-15-9
+2026-12-12T10:15:15Z ERROR [orders] HTTP 503 request_id=req-15-10
+2026-12-12T10:15:16Z ERROR [orders] HTTP 503 request_id=req-15-11
+2026-12-12T10:15:17Z ERROR [orders] HTTP 503 request_id=req-15-12
+2026-12-12T10:15:18Z ERROR [orders] HTTP 503 request_id=req-15-13
+2026-12-12T10:15:19Z ERROR [orders] HTTP 503 request_id=req-15-14
+2026-12-12T10:15:20Z ERROR [orders] HTTP 503 request_id=req-15-15
+2026-12-12T10:15:21Z ERROR [orders] HTTP 503 request_id=req-15-16
+2026-12-12T10:15:22Z ERROR [orders] HTTP 503 request_id=req-15-17
+2026-12-12T10:15:23Z ERROR [orders] HTTP 503 request_id=req-15-18
+2026-12-12T10:15:24Z ERROR [orders] HTTP 503 request_id=req-15-19
+2026-12-12T10:16:00Z INFO [api] Request complete
+2026-12-12T10:16:01Z INFO [api] Request complete
+2026-12-12T10:16:02Z INFO [api] Request complete
+2026-12-12T10:16:03Z INFO [api] Request complete
+2026-12-12T10:16:04Z INFO [api] Request complete
+2026-12-12T10:16:05Z ERROR [orders] HTTP 503 request_id=req-16-0
+2026-12-12T10:16:06Z ERROR [orders] HTTP 503 request_id=req-16-1
+2026-12-12T10:16:07Z ERROR [orders] HTTP 503 request_id=req-16-2
+2026-12-12T10:16:08Z ERROR [orders] HTTP 503 request_id=req-16-3
+2026-12-12T10:16:09Z ERROR [orders] HTTP 503 request_id=req-16-4
+2026-12-12T10:16:10Z ERROR [orders] HTTP 503 request_id=req-16-5
+2026-12-12T10:16:11Z ERROR [orders] HTTP 503 request_id=req-16-6
+2026-12-12T10:16:12Z ERROR [orders] HTTP 503 request_id=req-16-7
+2026-12-12T10:16:13Z ERROR [orders] HTTP 503 request_id=req-16-8
+2026-12-12T10:16:14Z ERROR [orders] HTTP 503 request_id=req-16-9
+2026-12-12T10:16:15Z ERROR [orders] HTTP 503 request_id=req-16-10
+2026-12-12T10:16:16Z ERROR [orders] HTTP 503 request_id=req-16-11
+2026-12-12T10:16:17Z ERROR [orders] HTTP 503 request_id=req-16-12
+2026-12-12T10:16:18Z ERROR [orders] HTTP 503 request_id=req-16-13
+2026-12-12T10:16:19Z ERROR [orders] HTTP 503 request_id=req-16-14
+2026-12-12T10:16:20Z ERROR [orders] HTTP 503 request_id=req-16-15
+2026-12-12T10:16:21Z ERROR [orders] HTTP 503 request_id=req-16-16
+2026-12-12T10:16:22Z ERROR [orders] HTTP 503 request_id=req-16-17
+2026-12-12T10:16:23Z ERROR [orders] HTTP 503 request_id=req-16-18
+2026-12-12T10:16:24Z ERROR [orders] HTTP 503 request_id=req-16-19
+2026-12-12T10:17:00Z INFO [api] Request complete
+2026-12-12T10:17:01Z INFO [api] Request complete
+2026-12-12T10:17:02Z INFO [api] Request complete
+2026-12-12T10:17:03Z INFO [api] Request complete
+2026-12-12T10:17:04Z INFO [api] Request complete
+2026-12-12T10:17:05Z ERROR [orders] HTTP 503 request_id=req-17-0
+2026-12-12T10:17:06Z ERROR [orders] HTTP 503 request_id=req-17-1
+2026-12-12T10:17:07Z ERROR [orders] HTTP 503 request_id=req-17-2
+2026-12-12T10:17:08Z ERROR [orders] HTTP 503 request_id=req-17-3
+2026-12-12T10:17:09Z ERROR [orders] HTTP 503 request_id=req-17-4
+2026-12-12T10:17:10Z ERROR [orders] HTTP 503 request_id=req-17-5
+2026-12-12T10:17:11Z ERROR [orders] HTTP 503 request_id=req-17-6
+2026-12-12T10:17:12Z ERROR [orders] HTTP 503 request_id=req-17-7
+2026-12-12T10:17:13Z ERROR [orders] HTTP 503 request_id=req-17-8
+2026-12-12T10:17:14Z ERROR [orders] HTTP 503 request_id=req-17-9
+2026-12-12T10:17:15Z ERROR [orders] HTTP 503 request_id=req-17-10
+2026-12-12T10:17:16Z ERROR [orders] HTTP 503 request_id=req-17-11
+2026-12-12T10:17:17Z ERROR [orders] HTTP 503 request_id=req-17-12
+2026-12-12T10:17:18Z ERROR [orders] HTTP 503 request_id=req-17-13
+2026-12-12T10:17:19Z ERROR [orders] HTTP 503 request_id=req-17-14
+2026-12-12T10:17:20Z ERROR [orders] HTTP 503 request_id=req-17-15
+2026-12-12T10:17:21Z ERROR [orders] HTTP 503 request_id=req-17-16
+2026-12-12T10:17:22Z ERROR [orders] HTTP 503 request_id=req-17-17
+2026-12-12T10:17:23Z ERROR [orders] HTTP 503 request_id=req-17-18
+2026-12-12T10:17:24Z ERROR [orders] HTTP 503 request_id=req-17-19
+2026-12-12T10:18:00Z INFO [api] Request complete
+2026-12-12T10:18:01Z INFO [api] Request complete
+2026-12-12T10:18:02Z INFO [api] Request complete
+2026-12-12T10:18:03Z INFO [api] Request complete
+2026-12-12T10:18:04Z INFO [api] Request complete
+2026-12-12T10:19:00Z INFO [api] Request complete
+2026-12-12T10:19:01Z INFO [api] Request complete
+2026-12-12T10:19:02Z INFO [api] Request complete
+2026-12-12T10:19:03Z INFO [api] Request complete
+2026-12-12T10:19:04Z INFO [api] Request complete
+2026-12-12T10:20:00Z INFO [api] Request complete
+2026-12-12T10:20:01Z INFO [api] Request complete
+2026-12-12T10:20:02Z INFO [api] Request complete
+2026-12-12T10:20:03Z INFO [api] Request complete
+2026-12-12T10:20:04Z INFO [api] Request complete
+2026-12-12T10:21:00Z INFO [api] Request complete
+2026-12-12T10:21:01Z INFO [api] Request complete
+2026-12-12T10:21:02Z INFO [api] Request complete
+2026-12-12T10:21:03Z INFO [api] Request complete
+2026-12-12T10:21:04Z INFO [api] Request complete
+2026-12-12T10:22:00Z INFO [api] Request complete
+2026-12-12T10:22:01Z INFO [api] Request complete
+2026-12-12T10:22:02Z INFO [api] Request complete
+2026-12-12T10:22:03Z INFO [api] Request complete
+2026-12-12T10:22:04Z INFO [api] Request complete
+2026-12-12T10:23:00Z INFO [api] Request complete
+2026-12-12T10:23:01Z INFO [api] Request complete
+2026-12-12T10:23:02Z INFO [api] Request complete
+2026-12-12T10:23:03Z INFO [api] Request complete
+2026-12-12T10:23:04Z INFO [api] Request complete
+2026-12-12T10:24:00Z INFO [api] Request complete
+2026-12-12T10:24:01Z INFO [api] Request complete
+2026-12-12T10:24:02Z INFO [api] Request complete
+2026-12-12T10:24:03Z INFO [api] Request complete
+2026-12-12T10:24:04Z INFO [api] Request complete
+2026-12-12T10:25:00Z INFO [api] Request complete
+2026-12-12T10:25:01Z INFO [api] Request complete
+2026-12-12T10:25:02Z INFO [api] Request complete
+2026-12-12T10:25:03Z INFO [api] Request complete
+2026-12-12T10:25:04Z INFO [api] Request complete
+2026-12-12T10:26:00Z INFO [api] Request complete
+2026-12-12T10:26:01Z INFO [api] Request complete
+2026-12-12T10:26:02Z INFO [api] Request complete
+2026-12-12T10:26:03Z INFO [api] Request complete
+2026-12-12T10:26:04Z INFO [api] Request complete
+2026-12-12T10:27:00Z INFO [api] Request complete
+2026-12-12T10:27:01Z INFO [api] Request complete
+2026-12-12T10:27:02Z INFO [api] Request complete
+2026-12-12T10:27:03Z INFO [api] Request complete
+2026-12-12T10:27:04Z INFO [api] Request complete
+2026-12-12T10:28:00Z INFO [api] Request complete
+2026-12-12T10:28:01Z INFO [api] Request complete
+2026-12-12T10:28:02Z INFO [api] Request complete
+2026-12-12T10:28:03Z INFO [api] Request complete
+2026-12-12T10:28:04Z INFO [api] Request complete
+2026-12-12T10:29:00Z INFO [api] Request complete
+2026-12-12T10:29:01Z INFO [api] Request complete
+2026-12-12T10:29:02Z INFO [api] Request complete
+2026-12-12T10:29:03Z INFO [api] Request complete
+2026-12-12T10:29:04Z INFO [api] Request complete

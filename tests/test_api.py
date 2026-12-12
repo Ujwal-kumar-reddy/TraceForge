@@ -14,6 +14,7 @@ def client(monkeypatch, tmp_path):
 
 
 def test_lifecycle(client):
+    assert client.put("/api/settings", json={"retain": True}).status_code == 200
     c = client
     assert c.get("/").status_code == 200 and c.get("/api/reports").json() == []
     assert c.get("/api/preview").json()["total"] == 219

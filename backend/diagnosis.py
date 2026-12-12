@@ -9,6 +9,9 @@ from .ingest import redact
 
 
 class Finding(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    verification: list[str] = Field(min_length=1)
+    missing: list[str] = Field(min_length=1)
     title: str
     category: str
     explanation: str
@@ -18,7 +21,7 @@ class Finding(BaseModel):
     components: list[str]
     severity: Literal["info", "warning", "error", "critical"]
     reasoning: str
-    steps: list[str]
+    steps: list[str] = Field(min_length=1)
     code: str | None
     prevention: list[str]
     references: list[str]
@@ -28,7 +31,16 @@ class Finding(BaseModel):
 from .providers import PROVIDERS, ProviderFailure, request
 
 
-def diagnose(report, docs, provider, model, consent, *, access_denied=False):
+def diagnose(
+    report,
+    docs,
+    provider,
+    model,
+    consent,
+    *,
+    access_denied=False,
+    progress=lambda stage: None,
+):
     groups = report["groups"]
     selected = [g["evidence"][0] for g in groups[:8]]
     if not selected:
@@ -55,24 +67,75 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
             "Check surrounding logs if a symptom persists.",
             "The collected window may omit the failing request.",
         )
+    if groups:
+        progress("Retrieving relevant knowledge")
     citations = (
         retrieve(" ".join([primary["message"][:900], category, title]), docs)
         if groups
         else []
     )
+    progress("Generating investigation")
     severity = primary["level"].lower()
     severity = {"warn": "warning", "debug": "info", "trace": "info"}.get(
         severity, severity
     )
     snippet = None
+    verify = "Repeat the affected operation and check that it succeeds without the original error."
+    prevention = "Add a regression check for the confirmed failure mode."
+    if category == "HTTP":
+        verify = "Retry the same method and route with authorized test data. Check the expected status and response body."
+        prevention = (
+            "Test the route, authentication and failure responses in integration tests."
+        )
+    if category in {"Networking", "MongoDB", "PostgreSQL"}:
+        verify = "Retry from the same runtime and compare latency and error counts against the failing window."
+        prevention = "Monitor connection latency, timeouts and saturation separately."
+    if category == "Java":
+        verify = "Replay the failing input and a missing-value case. Check the result and absence of the null exception."
+        prevention = "Test missing inputs at the component boundary."
+    if category == "Node.js":
+        verify = "Start the same entry point from a clean install and verify module resolution."
     if category == "Python":
-        snippet = 'import importlib.util\nimport sys\n\nprint(sys.executable)\nprint(importlib.util.find_spec("PACKAGE_NAME"))'
+        prevention = "Test imports in a clean environment built from the project's locked dependencies."
+        module = re.search(
+            r"\bNo module named\s+['\"]?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\b",
+            primary["message"],
+            re.I | re.ASCII,
+        )
+        if module:
+            name = module[1]
+            top = name.split(".")[0]
+            step = f"Check whether {name} belongs to this project. Verify the active interpreter and trusted distribution name in your dependency manifest before installing anything. Import and distribution names can differ."
+            snippet = 'python -c "import sys; print(sys.executable)"'
+            distributions = {
+                "sklearn": "scikit-learn",
+                "PIL": "Pillow",
+                "yaml": "PyYAML",
+                "cv2": "opencv-python",
+            }
+            if top in distributions or top in {
+                "pandas",
+                "numpy",
+                "requests",
+                "flask",
+                "scipy",
+                "fastapi",
+                "matplotlib",
+                "torch",
+                "django",
+            }:
+                dist = distributions.get(top, top)
+                snippet += f"\npython -m pip show {dist}"
+                if "." not in name:
+                    snippet += f"\npython -m pip install {dist}"
+            verify = f"""In the same trusted environment run python -c "import {name}" and repeat the failing operation."""
     if (
         category == "Python"
         and "from sklearn.cross_validation import train_test_split"
         in primary["message"]
     ):
         snippet = "from sklearn.model_selection import train_test_split"
+        verify = "Run the new import in the active interpreter and repeat the training script."
         step = "Replace the obsolete train_test_split import and rerun the same interpreter."
     if category == "Java" and "NullPointerException" in primary["message"]:
         snippet = '// Example at a required input boundary; adapt the name and type.\nObjects.requireNonNull(input, "input is required");'
@@ -89,6 +152,10 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
     if snippet == "from sklearn.model_selection import train_test_split":
         cause = "The stack frame imports train_test_split from the obsolete sklearn.cross_validation namespace."
     f = Finding(
+        verification=[verify],
+        missing=[
+            "Surrounding request context and a reproducible failure are needed to confirm a cause."
+        ],
         title=title,
         category=category,
         explanation=explanation,
@@ -103,12 +170,11 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
             "Repeat the failing operation and compare the resulting evidence.",
         ],
         code=snippet,
-        prevention=["Add a regression check for the confirmed failure mode."]
-        if groups
-        else [],
+        prevention=[prevention] if groups else [],
         references=[c["id"] for c in citations],
         limitations="The primary finding covers one signature. Other clusters may have independent causes.",
     )
+    submitted = []
     origin = "Local ML + rules"
     reason = "External analysis disabled for this run."
     status = "local" if provider == "local" else "consent_required"
@@ -126,6 +192,7 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
                     {
                         "id": r["id"],
                         "service": r["service"],
+                        "timestamp": r["timestamp"],
                         "message": r["message"][:1600],
                         "level": r["level"],
                         "cluster": r["cluster"],
@@ -136,6 +203,9 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
                 "documents": citations,
                 "ml_findings": {
                     "total_events": report["total"],
+                    "affected_services": len(report["affected"]),
+                    "total_groups": len(groups),
+                    "representative_count": len(rows),
                     "error_events": report["errors"],
                     "anomalous_minutes": report["anomalies"],
                     "anomaly_method": report["anomaly_status"],
@@ -150,6 +220,7 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
                 },
                 "schema": Finding.model_json_schema(),
             }
+            submitted = selected
             result = Finding.model_validate_json(
                 redact_output(request(provider, model, payload))
             )
@@ -159,6 +230,7 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
                 raise ValueError("Unknown evidence reference.")
             if re.search(r"https?://", result.model_dump_json(), re.I):
                 raise ValueError("Unexpected URL.")
+            validate_claims(result, payload["events"])
             status = "generated"
             f, origin, reason = (
                 result,
@@ -166,6 +238,8 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
                 "Validated provider response.",
             )
         except ProviderFailure as exc:
+            if exc.status in {"missing_key"} or "TraceForge" in str(exc):
+                submitted = []
             status = exc.status
             reason = str(exc) + " Local findings shown."
         except (ValueError, KeyError, IndexError, TypeError, httpx.HTTPError):
@@ -176,7 +250,14 @@ def diagnose(report, docs, provider, model, consent, *, access_denied=False):
         sources=citations,
         origin=origin,
         reason=reason,
-        ai={"provider": provider, "model": model or None, "status": status},
+        representatives=selected,
+        ai={
+            "consent": consent,
+            "attempted_ids": submitted,
+            "provider": provider,
+            "model": model or None,
+            "status": status,
+        },
     )
 
 
@@ -191,3 +272,71 @@ def redact_output(raw):
         return value
 
     return json.dumps(clean(json.loads(raw)))
+
+
+# Keep observed facts server-owned. Reject common unsupported specifics even
+# inside speculation. Free-form prose still requires human review.
+SPECIFIC = re.compile(
+    r"\b(?:E[A-Z_]{4,}|[45]\d\d|[A-Z]+\d{3,}|[\w.]+(?:Error|Exception)|[\w.-]+-service)\b|(?:[A-Z]:\\|/)[\w.\\/-]+|\b(?:\d{1,3}\.){3}\d{1,3}\b",
+    0,
+)
+TECH = re.compile(
+    r"\b(?:payment gateway|gateway|postgres(?:ql)?|mysql|redis|mongodb|sqlite|oracle|kubernetes|docker|nginx|aws|azure|react|django|flask|spring|java|python|node\.js|kafka|rabbitmq|[\w.-]+-service)\b",
+    re.I,
+)
+
+
+def validate_claims(f, events):
+    cited = [r for r in events if r["id"] in f.evidence]
+    if not any(re.search(rf"#{i}\b", f.explanation) for i in f.evidence):
+        raise ValueError("Uncited explanation")
+    services = {r["service"] for r in cited}
+    if not set(f.components) <= services:
+        raise ValueError("Unknown component")
+    context = " ".join(
+        r["service"] + " " + r["level"] + " " + r["message"] for r in cited
+    ).lower()
+    prose = " ".join(
+        [
+            f.title,
+            f.category,
+            f.explanation,
+            f.root_cause,
+            *f.alternatives,
+            f.reasoning,
+            *f.steps,
+            *f.verification,
+            *f.prevention,
+            *f.missing,
+            f.limitations,
+            f.code or "",
+        ]
+    )
+    if not all(
+        t.strip()
+        for t in (
+            f.title,
+            f.category,
+            f.explanation,
+            f.root_cause,
+            *f.steps,
+            *f.verification,
+            *f.missing,
+        )
+    ):
+        raise ValueError("Empty finding")
+    if re.search(
+        r"\b(?:confirmed cause|definitely|guaranteed|certainly|root cause is|confirmed that)\b|\b\d+\s+(?:total |affected |error )?(?:events?|services?|groups?|errors?|logs?|records?)\b",
+        prose,
+        re.I,
+    ):
+        raise ValueError("Unsupported certainty or totals")
+    for ref in re.findall(r"(?:#|event\s+)(\d+)", prose, re.I):
+        if int(ref) not in f.evidence:
+            raise ValueError("Unknown inline reference")
+    for ref in re.findall(r"\b\d+:\d+\b", prose):
+        if ref not in f.references and ref not in context:
+            raise ValueError("Unknown source")
+    for token in SPECIFIC.findall(prose) + TECH.findall(prose):
+        if not re.search(r"(?<!\w)" + re.escape(token.lower()) + r"(?!\w)", context):
+            raise ValueError("Unsupported detail")

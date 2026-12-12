@@ -5,6 +5,9 @@ from pathlib import Path
 from hmac import compare_digest
 from threading import Lock, BoundedSemaphore
 from typing import Literal
+from queue import Queue
+from threading import Thread
+from fastapi.responses import StreamingResponse
 import json, logging, os, sqlite3, time, uuid
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -41,7 +44,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="TraceForge", version="2.2", lifespan=lifespan)
+app = FastAPI(title="TraceForge", version="3.0", lifespan=lifespan)
 log = logging.getLogger("traceforge")
 slots = BoundedSemaphore(2)
 calls = deque()
@@ -109,6 +112,7 @@ app.add_middleware(
 class Input(BaseModel):
     logs: str = Field(min_length=1, max_length=2000000)
     format: Literal["text", "json", "csv"] = "text"
+    sample: bool = False
     consent: bool = False
     consent_provider: Literal["openai", "gemini", "groq"] | None = None
     ai_access_code: SecretStr = Field(default=SecretStr(""), max_length=256)
@@ -120,7 +124,7 @@ class Settings(BaseModel):
         default="", max_length=100, pattern=r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$|^$"
     )
     fraction: float = Field(default=DEFAULT_FRACTION, ge=0.01, le=0.3)
-    retain: bool = True
+    retain: bool = False
     theme: Literal["graphite", "contrast"] = "graphite"
 
 
@@ -163,21 +167,65 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/spike")
+def spike_sample():
+    from .examples import spike
+
+    return spike()
+
+
 @app.get("/api/sample")
 def sample():
     return (ROOT / "sample.log").read_text()
 
 
 @app.post("/api/analyze")
-def run(body: Input, response: Response):
+def run(body: Input, response: Response, stream: bool = False):
     response.headers["Cache-Control"] = "no-store"
     limit()
     if not slots.acquire(blocking=False):
         raise HTTPException(429, "Analysis busy. Retry shortly.")
+    if not stream:
+        return investigate(body, lambda stage: None)
+    # At most two workers, admitted by the same semaphore as regular JSON.
+    # A disconnected consumer cannot block the worker or leak its slot.
+    messages = Queue()
+
+    def worker():
+        try:
+            report = investigate(body, lambda stage: messages.put({"stage": stage}))
+            messages.put({"report": report})
+        except HTTPException as exc:
+            messages.put({"error": exc.detail})
+        except Exception as exc:
+            log.error("Analysis failed (%s)", type(exc).__name__)
+            messages.put(
+                {"error": "Analysis failed. Check the input and server storage."}
+            )
+        finally:
+            messages.put(None)
+
+    def lines():
+        for message in iter(messages.get, None):
+            yield json.dumps(message) + "\n"
+
+    try:
+        Thread(target=worker, daemon=True).start()
+    except RuntimeError:
+        slots.release()
+        raise HTTPException(503, "Worker unavailable.")
+    return StreamingResponse(
+        lines(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+def investigate(body, progress):
     try:
         s = config()
         try:
-            report = analyze(body.logs, body.format, s["fraction"])
+            report = analyze(body.logs, body.format, s["fraction"], progress)
         except OverflowError as e:
             raise HTTPException(413, str(e))
         except (ValueError, RecursionError) as e:
@@ -200,15 +248,22 @@ def run(body: Input, response: Response):
         )
         report.update(
             diagnose(
-                report, documents(), provider, model, consent, access_denied=denied
+                report,
+                documents(),
+                provider,
+                model,
+                consent,
+                access_denied=denied,
+                progress=progress,
             )
         )
         report.update(
             id=uuid.uuid4().hex,
             created=datetime.now(timezone.utc).isoformat(),
-            saved=s["retain"],
+            saved=s["retain"] and not body.sample,
+            sample=body.sample,
         )
-        if s["retain"]:
+        if report["saved"]:
             with store.db() as c:
                 c.execute(
                     "INSERT INTO cases VALUES(?,?,?,?,?,?)",
@@ -232,6 +287,7 @@ def preview():
     r.update(
         diagnose(r, documents(), "local", "", False),
         id="sample",
+        sample=True,
         created=None,
         saved=False,
     )

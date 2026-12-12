@@ -1,303 +1,454 @@
-import React, { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Activity,
-  Layers3,
-  BookOpen,
+  LayoutDashboard,
   SquareTerminal,
-  ListFilter,
-  History as Clock,
+  Logs,
+  Files,
+  BookOpen,
+  CircleHelp,
   Settings2,
-  PanelLeftClose,
-  Menu,
-  ArrowUpRight,
-  GitBranch,
-  HardDrive,
   Plus,
+  Menu,
+  PanelLeft,
   ChevronRight,
-  ScanLine,
+  ShieldCheck,
+  X,
+  ArrowLeft,
+  Route,
 } from "lucide-react";
 import {
-  Analyzer,
-  Archive,
-  Incident,
-  Knowledge,
-  Overview,
-  Explorer,
-  Settings,
-} from "./pages";
-import { api, type Config, type Doc, type History, type Report } from "./types";
+  api,
+  streamReport,
+  type Config,
+  type Report,
+  type History,
+  type Doc,
+  type Filter,
+  type Input,
+} from "./types";
+import { Archive, Knowledge, Settings, Panel, type Act } from "./pages";
+import { Overview, Explorer } from "./dashboard";
+import { Analyzer, Incident } from "./workflow";
 import "./style.css";
 const pages = [
-  ["Overview", Activity],
-  ["Error analyzer", SquareTerminal],
-  ["Log explorer", ListFilter],
-  ["Investigation", GitBranch],
-  ["History", Clock],
-  ["Knowledge base", BookOpen],
+  ["Overview", LayoutDashboard],
+  ["New Analysis", Plus],
+  ["Error Analyzer", SquareTerminal],
+  ["Log Explorer", Logs],
+  ["Investigations", Files],
+  ["Knowledge Base", BookOpen],
+  ["Help & Guide", CircleHelp],
   ["Settings", Settings2],
 ] as const;
-const descriptions: Record<string, string> = {
-  Overview:
-    "Volume, error signatures and unusual activity in the current capture.",
-  "Error analyzer":
-    "Start an investigation from log files, error messages or a stack trace.",
-  "Log explorer": "Inspect individual events and trace recurring patterns.",
-  Investigation:
-    "Review the primary finding alongside its evidence and sources.",
-  History: "Reopen, export and manage previous investigations.",
-  "Knowledge base":
-    "Manage reference material for retrieval-grounded analysis.",
-  Settings: "Configure inference, retention and local analysis.",
-};
+const route = () =>
+  pages.find(([p]) => encodeURIComponent(p) === location.hash.slice(1))?.[0] ||
+  "Overview";
+const tour = [
+  [
+    "Choose your input",
+    "Upload a LOG, TXT, CSV or JSON file, paste an error, or start with a sample. Remove private information first.",
+  ],
+  [
+    "Analyze and understand",
+    "Start analysis to group related failures. Overview shows when errors occurred and which services reported them.",
+  ],
+  [
+    "Check the evidence",
+    "Select a chart or event number. Compare the original messages in Log Explorer before accepting a possible explanation.",
+  ],
+  [
+    "Fix and verify",
+    "Review the suggested steps in Error Analyzer. Test changes in your own environment and analyze fresh logs to check the result.",
+  ],
+];
 function App() {
-  const [page, pageSet] = useState("Overview"),
-    [drawer, toggle] = useState(false),
-    [r, setR] = useState<Report | null>(null),
-    [hist, setH] = useState<History[]>([]),
-    [docs, setD] = useState<Doc[]>([]),
-    [cfg, setC] = useState<Config | null>(null),
-    [error, err] = useState(""),
-    [busy, work] = useState(false);
-  const [signature, setSignature] = useState("");
-  const act = async (fn: () => Promise<void>) => {
-    err("");
-    work(true);
+  const [page, set] = useState<string>(route),
+    [drawer, show] = useState(false),
+    [collapsed, fold] = useState(false),
+    [r, report] = useState<Report>(),
+    [cfg, config] = useState<Config>(),
+    [hist, history] = useState<History[]>([]),
+    [docs, documents] = useState<Doc[]>([]),
+    [error, warn] = useState(""),
+    [busy, wait] = useState(""),
+    [filter, filterBy] = useState<Filter>({}),
+    [mode, tab] = useState("Upload"),
+    [step, next] = useState(-1),
+    [invite, offer] = useState(!localStorage.getItem("tour"));
+  const act: Act = async (fn) => {
+    warn("");
+    wait("Working…");
     try {
       await fn();
     } catch (e) {
-      err(e instanceof Error ? e.message : String(e));
+      warn(e instanceof Error ? e.message : String(e));
+      window.scrollTo(0, 0);
     } finally {
-      work(false);
+      wait("");
     }
   };
-  const refreshD = async () => setD(await api<Doc[]>("documents"));
-  const refreshH = async () => setH(await api<History[]>("reports"));
+  const refresh = async () => documents(await api<Doc[]>("documents"));
+  const saved = async () => history(await api<History[]>("reports"));
   const init = async () => {
-    const [c, h, d] = await Promise.all([
+    const [c, h] = await Promise.all([
       api<Config>("settings"),
       api<History[]>("reports"),
-      api<Doc[]>("documents"),
+      refresh(),
     ]);
-    const report = await api<Report>(
-      h.length ? "reports/" + h[0].id : "preview",
-    );
-    setR(report);
-    setC(c);
-    setH(h);
-    setD(d);
+    config(c);
+    history(h);
+    report(await api<Report>(h.length ? "reports/" + h[0].id : "preview"));
   };
-  const go = (p: string) => {
-    setSignature("");
+  function go(p: string, f: Filter = {}, m = "Upload") {
+    tab(m);
+    filterBy(f);
+    show(false);
+    warn("");
     location.hash = encodeURIComponent(p);
-    pageSet(p);
-    toggle(false);
+    set(p);
     window.scrollTo(0, 0);
-  };
-  useEffect(() => {
-    void act(init);
-    const route = () => {
-      const p = decodeURIComponent(location.hash.slice(1));
-      pageSet(pages.some(([n]) => n === p) ? p : "Overview");
-      toggle(false);
-    };
-    route();
-    window.addEventListener("hashchange", route);
-    return () => window.removeEventListener("hashchange", route);
-  }, []);
-  useEffect(() => {
-    document.documentElement.dataset.theme = cfg?.theme || "graphite";
-  }, [cfg]);
-  useEffect(() => {
-    if (cfg?.public_demo && ["Settings", "History"].includes(page))
-      go("Overview");
-  }, [cfg?.public_demo, page]);
+  }
+  const inspect = (f: Filter) => go("Log Explorer", f);
   const open = (id: string) =>
-    void act(async () => {
-      setR(await api<Report>("reports/" + id));
-      go("Investigation");
+    act(async () => {
+      report(await api<Report>("reports/" + id));
+      go("Error Analyzer");
     });
   const del = (id: string) => {
     if (confirm("Permanently delete this investigation?"))
       void act(async () => {
         await api("reports/" + id, "DELETE");
-        await refreshH();
-        if (id === r?.id) setR(await api<Report>("preview"));
+        await saved();
+        if (id === r?.id) report(await api<Report>("preview"));
       });
   };
+  useEffect(() => {
+    void act(init);
+    const change = () => {
+      set(route());
+      show(false);
+    };
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = cfg?.theme || "graphite";
+  }, [cfg]);
+  useEffect(() => {
+    document.querySelector<HTMLElement>("main")?.focus();
+    document.title = page + " · TraceForge";
+  }, [page]);
+  useEffect(() => {
+    const stage = document.querySelector<HTMLElement>(".stage");
+    if (stage) stage.inert = drawer;
+    if (drawer)
+      document.querySelector<HTMLButtonElement>("aside.show .mobile")?.focus();
+    const clear = () => {
+      if (innerWidth > 900) show(false);
+    };
+    window.addEventListener("resize", clear);
+    return () => window.removeEventListener("resize", clear);
+  }, [drawer]);
+  const run = (data: Input) =>
+    act(async () => {
+      wait("Sending capture to the analysis server…");
+      const result = await streamReport(data, wait);
+      report(result);
+      go("Error Analyzer");
+      if (result.saved) await saved();
+    });
+  const dismiss = () => {
+    localStorage.setItem("tour", "done");
+    offer(false);
+    next(-1);
+  };
+  const priv = cfg?.public_demo
+    ? "Public demo"
+    : cfg?.retain
+      ? "History enabled"
+      : "Session only";
   return (
-    <div className="shell">
+    <div
+      className={collapsed ? "shell collapsed" : "shell"}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") show(false);
+      }}
+    >
       {drawer && (
         <button
-          aria-label="Close navigation"
-          className="backdrop"
-          onClick={() => toggle(false)}
+          aria-label="Close menu"
+          className="veil"
+          onClick={() => show(false)}
         />
       )}
       <aside className={drawer ? "show" : ""}>
         <div className="brand">
           <img src="/forge.svg" alt="" />
-          TraceForge
+          <span>TraceForge</span>
+          <button
+            className="plain desktop"
+            aria-label="Toggle sidebar"
+            onClick={() => fold(!collapsed)}
+          >
+            <PanelLeft />
+          </button>
+          <button
+            className="mobile plain"
+            aria-label="Close navigation"
+            onClick={() => show(false)}
+          >
+            <X />
+          </button>
         </div>
-        <div className="workspace">
-          <Layers3 size={15} />
-          <span>{cfg?.public_demo ? "Public demo" : "Local workspace"}</span>
-        </div>
-        <nav>
+        <nav aria-label="Workspace">
           {pages.map(([name, Icon], i) =>
-            cfg?.public_demo &&
-            ["Settings", "History"].includes(name) ? null : (
-              <React.Fragment key={name}>
-                {(cfg?.public_demo ? [0, 5] : [0, 4, 6]).includes(i) && (
-                  <small className="navlabel">
-                    {i === 0 ? "WORKBENCH" : i < 6 ? "LIBRARY" : "PREFERENCES"}
-                  </small>
+            cfg?.public_demo && name === "Settings" ? null : (
+              <div key={name}>
+                {(i === 0 || i === 5) && (
+                  <div className="eyebrow">{i ? "Resources" : "Workspace"}</div>
                 )}
                 <button
-                  aria-current={page === name ? "page" : undefined}
-                  className={page === name ? "active" : ""}
+                  title={name}
+                  aria-label={name}
+                  aria-current={name === page ? "page" : undefined}
                   onClick={() => go(name)}
                 >
-                  <Icon size={17} />
-                  {name}
+                  <Icon />
+                  <span>{name}</span>
                 </button>
-              </React.Fragment>
+              </div>
             ),
           )}
         </nav>
         <div className="foot">
-          <HardDrive size={16} />
-          <div>
-            {cfg?.public_demo ? "Session only" : "Local workspace"}
-            <small>TraceForge / v2.2</small>
-          </div>
-        </div>
-      </aside>
-      <main>
-        <div className="top">
-          <button
-            className="mobile"
-            aria-label="Open navigation"
-            onClick={() => toggle(true)}
-          >
-            <Menu size={18} />
-          </button>
-          <PanelLeftClose className="desk" size={16} />
-          <span>Workspace</span>
-          <ChevronRight size={12} />
-          <b>{page}</b>
-          <span className="engine">
-            <i className="dot mint" />
-            {cfg?.provider === "local"
-              ? "Local engine"
-              : cfg?.provider || "Connecting"}
+          <ShieldCheck />
+          <span>
+            {priv}
+            <small>TraceForge 3.0</small>
           </span>
         </div>
-        <div className="content">
-          <div className="hero">
-            <div>
-              <div className="eyebrow">
-                <ScanLine size={13} />
-                {page === "Overview"
-                  ? "CAPTURE TELEMETRY"
-                  : "INVESTIGATION WORKSPACE"}
-              </div>
-              <h1>{page === "Overview" ? "Capture overview" : page}</h1>
-              <p>{descriptions[page]}</p>
-            </div>
-            {page === "Overview" && (
-              <button className="primary" onClick={() => go("Error analyzer")}>
-                <Plus size={15} />
-                New investigation
-              </button>
-            )}
-          </div>
+      </aside>
+      <div className="stage">
+        <div className="top">
+          <button
+            className="mobile plain"
+            aria-label="Open navigation"
+            aria-expanded={drawer}
+            onClick={() => show(true)}
+          >
+            <Menu />
+          </button>
+          {page !== "Overview" ? (
+            <button
+              className="plain"
+              aria-label="Back to overview"
+              onClick={() => go("Overview")}
+            >
+              <ArrowLeft />
+              <span className="desktop">Overview</span>
+            </button>
+          ) : (
+            <span className="desktop">Workspace</span>
+          )}
+          <ChevronRight className="desktop" />
+          <b>{page}</b>
+          <span className="spacer" />
+          {r?.sample &&
+            [
+              "Overview",
+              "Log Explorer",
+              "Error Analyzer",
+              "Investigations",
+            ].includes(page) && <span className="pill">Sample capture</span>}
+          <button
+            className="plain"
+            aria-label="Start guided tour"
+            title="Guided tour"
+            onClick={() => next(0)}
+          >
+            <CircleHelp />
+          </button>
+        </div>
+        <main tabIndex={-1}>
           {error && (
-            <div className="alert" role="alert">
-              {error}{" "}
-              <button onClick={() => (r ? err("") : void act(init))}>
-                {r ? "Dismiss" : "Retry"}
-              </button>
+            <div role="alert">
+              {error} {!r && <button onClick={() => act(init)}>Retry</button>}
             </div>
           )}
-          {r && cfg ? (
+          {busy && (
+            <div className="wait" role="status">
+              {busy}
+            </div>
+          )}
+          {r && cfg && (
             <>
-              {["Overview", "Investigation", "Log explorer"].includes(page) && (
-                <div className="capture">
-                  <div>
-                    <i className="dot amber" />
-                    <b>
-                      {r.id === "sample" ? "Sample capture" : r.finding.title}
-                    </b>
-                    <small>
-                      {r.id === "sample" ? "sample.log" : r.id.slice(0, 8)}
-                    </small>
-                  </div>
-                  <span>
-                    {Object.keys(r.services).length} services　·　{r.total}{" "}
-                    events
-                  </span>
+              {page !== "Overview" && (
+                <div className="heading">
+                  <h1>{page}</h1>
+                  {page !== "New Analysis" && (
+                    <button
+                      className="primary"
+                      onClick={() => go("New Analysis")}
+                    >
+                      <Plus />
+                      New analysis
+                    </button>
+                  )}
                 </div>
               )}
               {page === "Overview" && (
-                <Overview
-                  r={r}
-                  hist={hist}
-                  open={open}
-                  inspect={(id) => {
-                    go("Log explorer");
-                    setSignature(id);
-                  }}
-                />
+                <>
+                  <Overview
+                    r={r}
+                    inspect={inspect}
+                    go={go}
+                    invite={invite}
+                    dismiss={dismiss}
+                    tour={() => next(0)}
+                  />
+                  {hist.length > 0 && (
+                    <Archive
+                      hist={hist.slice(0, 4)}
+                      open={open}
+                      del={del}
+                      act={act}
+                    />
+                  )}
+                </>
               )}
-              {page === "Error analyzer" && (
+              {page === "New Analysis" && (
                 <Analyzer
+                  key={mode}
+                  mode={mode}
                   cfg={cfg}
-                  done={async (result) => {
-                    setR(result);
-                    await refreshH();
-                    go("Investigation");
-                  }}
-                  act={act}
-                  busy={busy}
+                  run={run}
+                  busy={!!busy}
                 />
               )}
-              {page === "Log explorer" && (
-                <Explorer r={r} initial={signature} />
+              {page === "Log Explorer" && (
+                <Explorer key={JSON.stringify(filter)} r={r} initial={filter} />
               )}
-              {page === "Investigation" && <Incident r={r} />}
-              {!cfg.public_demo && page === "History" && (
-                <Archive hist={hist} open={open} del={del} act={act} />
+              {page === "Error Analyzer" && (
+                <Incident
+                  key={r.id}
+                  r={r}
+                  inspect={inspect}
+                  cfg={cfg}
+                  run={run}
+                  busy={!!busy}
+                />
               )}
-              {page === "Knowledge base" && (
+              {page === "Investigations" && (
+                <>
+                  <Panel title="Current investigation">
+                    <p>
+                      {r.sample ? "Sample · " : ""}
+                      {r.finding.title} · {r.total} events
+                    </p>
+                    <button onClick={() => go("Error Analyzer")}>
+                      Open findings <ChevronRight />
+                    </button>
+                    {!r.saved && (
+                      <p>
+                        This capture stays in this tab until you replace or
+                        reload it. Export it to keep a copy.
+                      </p>
+                    )}
+                  </Panel>
+                  {!cfg.public_demo && (
+                    <Archive hist={hist} open={open} del={del} act={act} />
+                  )}
+                </>
+              )}
+              {page === "Knowledge Base" && (
                 <Knowledge
                   docs={docs}
-                  refresh={refreshD}
+                  refresh={refresh}
                   act={act}
                   readOnly={cfg.public_demo}
                 />
               )}
-              {!cfg.public_demo && page === "Settings" && (
-                <Settings
-                  cfg={cfg}
-                  save={async (c) => {
-                    setC(await api<Config>("settings", "PUT", c));
-                  }}
-                  act={act}
-                />
+              {page === "Settings" &&
+                (cfg.public_demo ? (
+                  <p>Settings are managed by the demo operator.</p>
+                ) : (
+                  <Settings
+                    cfg={cfg}
+                    save={async (s) =>
+                      config(await api<Config>("settings", "PUT", s))
+                    }
+                    act={act}
+                  />
+                ))}
+              {page === "Help & Guide" && (
+                <>
+                  <Panel title="Your first investigation">
+                    <button onClick={() => next(0)}>
+                      <Route />
+                      Take the tour
+                    </button>
+                    {tour.map(([h, t]) => (
+                      <div key={h}>
+                        <h3>{h}</h3>
+                        <p>{t}</p>
+                      </div>
+                    ))}
+                  </Panel>
+                  <Panel title="Reading a capture">
+                    <p>
+                      A service is the application component that wrote the
+                      message. Use a bracketed name for clarity.
+                    </p>
+                    <pre>
+                      2026-12-12T10:03:00Z ERROR [database] Connection timeout
+                    </pre>
+                    <p>
+                      A group collects similar error messages. An anomaly is a
+                      minute that looks unusual compared with earlier activity.
+                      A high score can also reflect healthy traffic. Scores are
+                      relative to this capture and do not measure certainty.
+                    </p>
+                    <p>
+                      At least 10 observed minutes are needed. The first 40%
+                      (minimum eight) form an unscored reference. Untimed events
+                      remain searchable. Chart spacing follows observed minutes
+                      and skips gaps.
+                    </p>
+                    <p>
+                      Local analysis runs on the TraceForge server. External
+                      providers require consent for each request. Redaction can
+                      miss secrets. Remove them before uploading.
+                    </p>
+                  </Panel>
+                </>
               )}
             </>
-          ) : (
-            !error && <p role="status">Opening workspace…</p>
           )}
-          <footer>
-            <span>TraceForge / Workspace</span>
-            <a href="/docs" target="_blank" rel="noreferrer">
-              API reference <ArrowUpRight size={12} />
-            </a>
-          </footer>
-        </div>
-      </main>
+        </main>
+      </div>
+      {step >= 0 && (
+        <dialog
+          aria-labelledby="tour"
+          ref={(e) => {
+            if (e && !e.open) e.showModal();
+          }}
+          onCancel={dismiss}
+        >
+          <div className="eyebrow">Quick tour · {step + 1} / 4</div>
+          <h2 id="tour">{tour[step][0]}</h2>
+          <p>{tour[step][1]}</p>
+          <div className="actions">
+            <button onClick={dismiss}>Dismiss</button>
+            <button
+              className="primary"
+              onClick={() => (step === 3 ? dismiss() : next(step + 1))}
+            >
+              {step === 3 ? "Finish" : "Next"}
+            </button>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

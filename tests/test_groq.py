@@ -40,7 +40,7 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
     local = client.post("/api/analyze", json=raw).json()
     assert local["ai"]["status"] == "consent_required"
     finding = local["finding"] | {
-        "explanation": "Mock response used for transport verification."
+        "explanation": "Event #1. Mock response used for transport verification."
     }
     assert finding["references"]
 

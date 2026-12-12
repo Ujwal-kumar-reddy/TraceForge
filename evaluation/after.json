@@ -1,0 +1,137 @@
+{
+  "precision": 1.0,
+  "recall": 1.0,
+  "correct": 14,
+  "returned": 14,
+  "expected": 14,
+  "cluster_ARI": 1.0,
+  "groups": [
+    "C001",
+    "C001",
+    "C002",
+    "C002",
+    "C003",
+    "C003",
+    "C004",
+    "C004"
+  ],
+  "cases": [
+    {
+      "input": "ModuleNotFoundError: No module named 'pandas'",
+      "expected": [
+        "Python import exceptions"
+      ],
+      "returned": [
+        "Python import exceptions"
+      ]
+    },
+    {
+      "input": "ERROR database Connection timeout",
+      "expected": [
+        "Socket timeouts"
+      ],
+      "returned": [
+        "Socket timeouts"
+      ]
+    },
+    {
+      "input": "ERROR [api] MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017",
+      "expected": [
+        "MongoDB driver connections",
+        "Node.js system errors"
+      ],
+      "returned": [
+        "MongoDB driver connections",
+        "Node.js system errors"
+      ]
+    },
+    {
+      "input": "java.lang.NullPointerException",
+      "expected": [
+        "Java null references"
+      ],
+      "returned": [
+        "Java null references"
+      ]
+    },
+    {
+      "input": "ERROR HTTP 503 Service Unavailable",
+      "expected": [
+        "HTTP response status codes"
+      ],
+      "returned": [
+        "HTTP response status codes"
+      ]
+    },
+    {
+      "input": "Invalid hook call",
+      "expected": [
+        "React hook call rules"
+      ],
+      "returned": [
+        "React hook call rules"
+      ]
+    },
+    {
+      "input": "ERROR PostgreSQL deadlock detected",
+      "expected": [
+        "PostgreSQL locking"
+      ],
+      "returned": [
+        "PostgreSQL locking"
+      ]
+    },
+    {
+      "input": "Error: Cannot find module 'express'",
+      "expected": [
+        "Node.js modules"
+      ],
+      "returned": [
+        "Node.js modules"
+      ]
+    },
+    {
+      "input": "ERROR authentication failed",
+      "expected": [
+        "HTTP authentication"
+      ],
+      "returned": [
+        "HTTP authentication"
+      ]
+    },
+    {
+      "input": "ERROR Docker container exited with code 1",
+      "expected": [
+        "Docker process exit"
+      ],
+      "returned": [
+        "Docker process exit"
+      ]
+    },
+    {
+      "input": "TypeError: Cannot read properties of undefined",
+      "expected": [
+        "JavaScript type errors"
+      ],
+      "returned": [
+        "JavaScript type errors"
+      ]
+    },
+    {
+      "input": "ERROR PostgreSQL connection timeout",
+      "expected": [
+        "PostgreSQL connection parameters",
+        "Socket timeouts"
+      ],
+      "returned": [
+        "PostgreSQL connection parameters",
+        "Socket timeouts"
+      ]
+    },
+    {
+      "input": "ERROR [worker] unexplained problem",
+      "expected": [],
+      "returned": []
+    }
+  ]
+}

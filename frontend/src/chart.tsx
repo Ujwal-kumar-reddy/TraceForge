@@ -1,121 +1,159 @@
 import { useState } from "react";
-import type { Bucket } from "./types";
-export function Chart({ data }: { data: Bucket[] }) {
-  const [index, set] = useState<number | null>(null);
-  if (!data.length)
+import type { Bucket, Inspect } from "./types";
+export function Chart({
+  data,
+  scores,
+  inspect,
+}: {
+  data: Bucket[];
+  scores: boolean;
+  inspect: Inspect;
+}) {
+  const [i, set] = useState(0);
+  const rows = scores ? data.filter((b) => b.anomaly_score != null) : data;
+  if (!rows.length)
     return (
-      <p className="empty">A timeline needs events with valid timestamps.</p>
+      <p>
+        {scores
+          ? "No scored minutes."
+          : "Timestamps are needed to draw a timeline."}
+      </p>
     );
-  const width = 700,
-    height = 142,
-    pad = 6,
-    peak = Math.max(...data.map((b) => b.total), 1);
-  const x = (i: number) =>
-    pad + (i * (width - 2 * pad)) / Math.max(1, data.length - 1);
-  const y = (n: number) => height - 8 - ((height - 20) * n) / peak;
-  const line = (key: "total" | "errors") =>
-    data.map((b, i) => (i ? "L" : "M") + x(i) + " " + y(b[key])).join(" ");
-  const active = data[Math.min(index ?? 0, data.length - 1)];
+  const value = (b: Bucket) => (scores ? b.anomaly_score! : b.total);
+  const peak = Math.max(...rows.map(value), scores ? 0.01 : 1);
+  const x = (j: number) =>
+      rows.length === 1 ? 350 : 5 + (j * 690) / (rows.length - 1),
+    y = (n: number) => 151 - (140 * n) / peak;
+  const line = (fn: (b: Bucket) => number) =>
+    rows.map((b, j) => (j ? "L" : "M") + x(j) + " " + y(fn(b))).join(" ");
+  const b = rows[i] || rows[0];
+  const select = (n: number) => inspect({ minute: rows[n].time });
+  function point(e: React.MouseEvent<SVGSVGElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    return Math.min(
+      rows.length - 1,
+      Math.max(
+        0,
+        Math.round(
+          ((((e.clientX - box.left) * 700) / box.width - 5) / 690) *
+            (rows.length - 1),
+        ),
+      ),
+    );
+  }
   return (
     <div className="chart">
-      <div className="chartkey">
-        <span>
-          <i className="dot mint" />
-          Volume
-        </span>
-        <span>
-          <i className="dot amber" />
-          Errors
-        </span>
+      <div className="legend">
+        <i className="INFO" />
+        {scores ? "Score" : "All events"}
+        {!scores && (
+          <>
+            <i className="ERROR" />
+            Errors
+          </>
+        )}
+        <i className="WARN" />
+        Unusual minute
       </div>
-      <svg
-        role="img"
-        aria-label="Total events and errors per observed minute. Use the range below to inspect values."
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
-        onPointerMove={(e) => {
-          const box = e.currentTarget.getBoundingClientRect();
-          set(
-            Math.min(
-              data.length - 1,
-              Math.max(
-                0,
-                Math.round(
-                  ((e.clientX - box.left) / box.width) * (data.length - 1),
-                ),
+      <div className="plot">
+        <div>
+          {[1, 0.75, 0.5, 0.25, 0].map((n) => (
+            <span key={n}>{+(n * peak).toFixed(scores ? 2 : 1)}</span>
+          ))}
+        </div>
+        <svg
+          role="img"
+          aria-label="Per observed minute. Use Inspect minute below to read exact values."
+          viewBox="0 0 700 156"
+          preserveAspectRatio="none"
+          onPointerMove={(e) => set(point(e))}
+          onClick={(e) => select(point(e))}
+        >
+          <defs>
+            <linearGradient id="fade" x2="0" y2="1">
+              <stop stopColor="#69aa84" stopOpacity=".45" />
+              <stop offset="100%" stopColor="#69aa84" stopOpacity=".06" />
+            </linearGradient>
+          </defs>
+          {[1, 0.75, 0.5, 0.25, 0].map((n) => (
+            <path
+              key={n}
+              d={"M0 " + y(n * peak) + "h700"}
+              stroke="#dfe6df"
+              strokeDasharray="4 4"
+            />
+          ))}
+          <path
+            d={
+              line(value) +
+              " L" +
+              x(rows.length - 1) +
+              " 151 L" +
+              x(0) +
+              " 151Z"
+            }
+            fill="url(#fade)"
+          />
+          <path
+            d={line(value)}
+            fill="none"
+            stroke="#297455"
+            strokeWidth="2.5"
+          />
+          {!scores && (
+            <path
+              d={line((b) => b.errors)}
+              fill="none"
+              stroke="#bc5340"
+              strokeWidth="2.5"
+            />
+          )}
+          {rows.map(
+            (b, j) =>
+              b.anomaly && (
+                <circle
+                  key={j}
+                  cx={x(j)}
+                  cy={y(value(b))}
+                  r="5"
+                  stroke="white"
+                  fill="#ad650b"
+                />
               ),
-            ),
-          );
-        }}
-      >
-        <defs>
-          <pattern
-            id="hatch"
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-          >
-            <path d="M0 6L6 0" stroke="#81ad9a" opacity=".15" />
-          </pattern>
-        </defs>
-        {[0, 0.25, 0.5, 0.75, 1].map((v) => (
-          <line
-            key={v}
-            x1="0"
-            x2={width}
-            y1={y(v * peak)}
-            y2={y(v * peak)}
-            className="gridline"
+          )}
+          <path
+            d={"M" + x(i) + " 0v151"}
+            stroke="#758379"
+            strokeDasharray="3 4"
           />
-        ))}
-        <path
-          d={
-            line("total") + ` L${x(data.length - 1)} ${y(0)} L${pad} ${y(0)} Z`
-          }
-          fill="url(#hatch)"
-        />
-        <path d={line("total")} className="volume" />
-        <path d={line("errors")} className="errors" />
-        {data.map((b, i) =>
-          b.anomaly ? (
-            <circle key={i} cx={x(i)} cy={y(b.total)} r="4" fill="#e8ad66" />
-          ) : null,
-        )}
-        {index !== null && (
-          <line
-            x1={x(index)}
-            x2={x(index)}
-            y1="0"
-            y2={height}
-            stroke="#c9c8bc"
-            strokeDasharray="3 3"
-          />
-        )}
-      </svg>
-      <div className="axis">
-        <span>{data[0].time.replace("T", " ")}Z</span>
-        <span>{data.at(-1)?.time.slice(11)}Z</span>
+          <circle cx={x(i)} cy={y(value(b))} r="4" fill="#214e3b" />
+        </svg>
       </div>
-      <label className="scrub">
-        Inspect minute{" "}
-        <input
-          type="range"
-          aria-label="Inspect minute"
-          min="0"
-          max={data.length - 1}
-          value={index ?? 0}
-          onChange={(e) => set(+e.target.value)}
-        />
-        <output>
-          {active.time.slice(11)} · {active.total} events / {active.errors}{" "}
-          errors{active.spike ? " · spike" : ""}
-          {active.anomaly_score === null
-            ? " · unscored"
-            : active.anomaly
-              ? " · anomaly"
-              : ""}
-        </output>
-      </label>
+      <div className="axis">
+        {[
+          ...new Set(
+            [0, 0.25, 0.5, 0.75, 1].map((n) =>
+              Math.round((rows.length - 1) * n),
+            ),
+          ),
+        ].map((j) => (
+          <span key={j}>{rows[j].time.slice(11)}</span>
+        ))}
+      </div>
+      <input
+        type="range"
+        aria-label="Inspect minute"
+        min={0}
+        max={rows.length - 1}
+        value={i}
+        onChange={(e) => set(+e.target.value)}
+      />
+      <button className="plain readout" onClick={() => select(i)}>
+        {b.time.replace("T", " ")} UTC · {b.total} events · {b.errors} errors{" "}
+        {scores ? " · score " + b.anomaly_score?.toFixed(3) : ""}
+        {b.anomaly ? " · unusual" : ""}
+        {b.spike ? " · spike" : ""} ↗
+      </button>
     </div>
   );
 }

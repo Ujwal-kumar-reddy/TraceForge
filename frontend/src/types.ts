@@ -20,6 +20,9 @@ export interface Bucket {
   anomaly_score?: number | null;
 }
 export interface Group {
+  name?: string;
+  first?: string;
+  last?: string;
   id: string;
   message: string;
   services: Record<string, number>;
@@ -29,6 +32,8 @@ export interface Group {
   severity: string;
 }
 export interface Finding {
+  verification?: string[];
+  missing?: string[];
   title: string;
   category: string;
   explanation: string;
@@ -45,6 +50,10 @@ export interface Finding {
   limitations: string;
 }
 export interface Report {
+  affected?: string[];
+  representatives?: number[];
+  sample?: boolean;
+  created?: string;
   id: string;
   saved: boolean;
   total: number;
@@ -60,7 +69,13 @@ export interface Report {
   groups: Group[];
   timeline: Bucket[];
   finding: Finding;
-  ai?: { provider: string; model: string | null; status: string };
+  ai?: {
+    consent?: boolean;
+    attempted_ids?: number[];
+    provider: string;
+    model: string | null;
+    status: string;
+  };
   origin: string;
   reason: string;
   anomaly_status: string;
@@ -145,6 +160,40 @@ export function downloadText(r: Report) {
       r.warnings +
       " | Anomalous minutes " +
       r.anomalies,
+    summary(r),
+    "Affected services: " + affected(r).join(", "),
+    "Representative IDs: " + (r.representatives || f.evidence).join(", "),
+    "AI request IDs (attempted): " +
+      (r.ai?.attempted_ids?.join(", ") || "none"),
+    "ERROR GROUPS",
+    ...r.groups.map(
+      (g) =>
+        g.id +
+        " · " +
+        (g.name || g.category) +
+        " × " +
+        g.count +
+        " — " +
+        g.message +
+        " | IDs " +
+        g.evidence.join(", "),
+    ),
+    "UNUSUAL ACTIVITY",
+    r.anomaly_status,
+    ...r.timeline
+      .filter((b) => b.anomaly || b.spike)
+      .map(
+        (b) =>
+          b.time +
+          " UTC · errors " +
+          b.errors +
+          " · score " +
+          b.anomaly_score +
+          " · spike " +
+          b.spike +
+          " · anomaly " +
+          b.anomaly,
+      ),
     "FINDING",
     f.explanation,
     "Probable cause: " + f.root_cause,
@@ -169,15 +218,17 @@ export function downloadText(r: Report) {
     ...(f.code ? ["ILLUSTRATIVE CODE", f.code] : []),
     "ALTERNATIVES",
     ...f.alternatives,
+    "VERIFY",
+    ...(f.verification || []),
+    "MISSING INFORMATION",
+    ...(f.missing || []),
     "PREVENTION",
     ...f.prevention,
     "DOCUMENTATION",
-    ...r.sources
-      .filter((c) => f.references.includes(c.id))
-      .map(
-        (c) =>
-          c.title + " [" + c.id + "]\n" + c.text + (c.url ? "\n" + c.url : ""),
-      ),
+    ...r.sources.map(
+      (c) =>
+        c.title + " [" + c.id + "]\n" + c.text + (c.url ? "\n" + c.url : ""),
+    ),
     "LIMITATIONS",
     f.limitations,
     r.rejected +
@@ -193,4 +244,79 @@ export function downloadText(r: Report) {
   a.download = "traceforge-" + r.id + ".txt";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function affected(r: Report) {
+  return (
+    r.affected ?? [
+      ...new Set(
+        r.logs
+          .filter((e) => e.cluster && e.service !== "unknown")
+          .map((e) => e.service),
+      ),
+    ]
+  );
+}
+export function count(n: number, label: string) {
+  return n + " " + label + (n === 1 ? "" : "s");
+}
+export function summary(r: Report) {
+  return (
+    (r.sample ? "Sample · " : "") +
+    [
+      count(r.total, "event"),
+      count(r.errors, "error"),
+      count(affected(r).length, "known service") + " with errors",
+      count(r.groups.length, "group"),
+    ].join(" · ")
+  );
+}
+export type Filter = Partial<
+  Record<
+    "level" | "service" | "minute" | "group" | "kind" | "id" | "category",
+    string
+  >
+>;
+export type Inspect = (filter: Filter) => void;
+export type Input = {
+  logs: string;
+  format: string;
+  sample?: boolean;
+  consent?: boolean;
+  consent_provider?: string;
+  ai_access_code?: string;
+};
+
+export async function streamReport(
+  data: Input,
+  progress: (s: string) => void,
+): Promise<Report> {
+  const response = await fetch("/api/analyze?stream=true", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok || !response.body) {
+    const failure = await response.json().catch(() => null);
+    throw Error(
+      failure?.detail || "The server could not process this capture.",
+    );
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+    for (const line of lines) {
+      const item = JSON.parse(line);
+      if (item.error) throw Error(item.error);
+      if (item.stage) progress(item.stage + "…");
+      if (item.report) return item.report;
+    }
+  }
+  throw Error(
+    "Connection ended before the report arrived. Check the server and retry.",
+  );
 }

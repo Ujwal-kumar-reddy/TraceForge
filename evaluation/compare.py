@@ -103,7 +103,7 @@ def supervised(name, x, y):
             min_samples_leaf=5,
             class_weight="balanced",
             random_state=42,
-            n_jobs=2,
+            n_jobs=1,
         )
     else:
         model = XGBClassifier(

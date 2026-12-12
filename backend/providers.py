@@ -20,6 +20,7 @@ URLs, credentials, invented facts or certainty. Separate observation from possib
 Explain what happened in the explanation field and cite supporting event IDs.
 Use ML counts and cluster observations as context, never as proof of root cause.
 Give ordered, diagnostic fixes and cite relevant supplied document chunks by ID.
+Use components only for exact service strings from cited events. Cite each observation with #ID in explanation. Omit all totals, since the server renders them. The provided events are representatives only. Never infer named technologies, paths, services or error codes. Documents are general guidance only. Phrase root_cause as a possibility. If evidence is insufficient say the cause is unknown. State missing information and concrete verification steps. Never claim confirmation.
 Suggest code only if grounded in the input. Use null otherwise."""
 
 

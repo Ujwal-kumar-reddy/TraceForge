@@ -1,0 +1,155 @@
+{
+  "precision": 0.22580645161290322,
+  "recall": 0.5,
+  "correct": 7,
+  "returned": 31,
+  "expected": 14,
+  "cluster_ARI": 0.5882352941176471,
+  "groups": [
+    "C001",
+    "C001",
+    "C001",
+    "C001",
+    "C002",
+    "C002",
+    "C003",
+    "C003"
+  ],
+  "cases": [
+    {
+      "input": "ModuleNotFoundError: No module named 'pandas'",
+      "expected": [
+        "Python import exceptions"
+      ],
+      "returned": [
+        "Python import exceptions",
+        "Scikit-learn train_test_split import",
+        "HTTP response status codes"
+      ]
+    },
+    {
+      "input": "ERROR database Connection timeout",
+      "expected": [
+        "Socket timeouts"
+      ],
+      "returned": [
+        "Node.js system errors",
+        "MongoDB driver connections",
+        "Java null references"
+      ]
+    },
+    {
+      "input": "ERROR [api] MongoServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017",
+      "expected": [
+        "MongoDB driver connections",
+        "Node.js system errors"
+      ],
+      "returned": [
+        "MongoDB driver connections",
+        "Node.js system errors"
+      ]
+    },
+    {
+      "input": "java.lang.NullPointerException",
+      "expected": [
+        "Java null references"
+      ],
+      "returned": [
+        "Java null references",
+        "Python import exceptions"
+      ]
+    },
+    {
+      "input": "ERROR HTTP 503 Service Unavailable",
+      "expected": [
+        "HTTP response status codes"
+      ],
+      "returned": [
+        "HTTP response status codes",
+        "Python import exceptions"
+      ]
+    },
+    {
+      "input": "Invalid hook call",
+      "expected": [
+        "React hook call rules"
+      ],
+      "returned": [
+        "React hook call rules",
+        "Node.js system errors"
+      ]
+    },
+    {
+      "input": "ERROR PostgreSQL deadlock detected",
+      "expected": [
+        "PostgreSQL locking"
+      ],
+      "returned": [
+        "PostgreSQL locking"
+      ]
+    },
+    {
+      "input": "Error: Cannot find module 'express'",
+      "expected": [
+        "Node.js modules"
+      ],
+      "returned": [
+        "Python import exceptions",
+        "Node.js system errors",
+        "MongoDB driver connections"
+      ]
+    },
+    {
+      "input": "ERROR authentication failed",
+      "expected": [
+        "HTTP authentication"
+      ],
+      "returned": [
+        "MongoDB driver connections",
+        "HTTP response status codes",
+        "Node.js system errors"
+      ]
+    },
+    {
+      "input": "ERROR Docker container exited with code 1",
+      "expected": [
+        "Docker process exit"
+      ],
+      "returned": [
+        "Docker memory limits",
+        "Node.js system errors"
+      ]
+    },
+    {
+      "input": "TypeError: Cannot read properties of undefined",
+      "expected": [
+        "JavaScript type errors"
+      ],
+      "returned": [
+        "Python import exceptions",
+        "Node.js system errors",
+        "Docker memory limits"
+      ]
+    },
+    {
+      "input": "ERROR PostgreSQL connection timeout",
+      "expected": [
+        "PostgreSQL connection parameters",
+        "Socket timeouts"
+      ],
+      "returned": [
+        "PostgreSQL locking",
+        "Node.js system errors",
+        "MongoDB driver connections"
+      ]
+    },
+    {
+      "input": "ERROR [worker] unexplained problem",
+      "expected": [],
+      "returned": [
+        "Node.js system errors",
+        "MongoDB driver connections"
+      ]
+    }
+  ]
+}

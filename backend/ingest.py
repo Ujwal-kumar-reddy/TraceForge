@@ -10,6 +10,9 @@ HEAD = re.compile(
     rf"^(?:({STAMP})\s+)?(?:(INFO|WARN(?:ING)?|ERROR|FATAL|CRITICAL|DEBUG|TRACE)\b[ :]+)?(?:\[([^\]]+)\]\s*)?(.*)$",
     re.I,
 )
+# Require a timestamp, an explicit level and a distinct, lowercase field.
+PLAIN = re.compile(r"^([a-z][a-z0-9_.-]{1,63}):?\s+([A-Z].*)$")
+ACCESS = re.compile(r'^\S+ \S+ \S+ \[([^\]]+)\] "([^"]+)" (\d{3})\b')
 SECRET = re.compile(
     r"""(?ix)(["']?(?:password|passwd|token|api[_-]?key|secret|authorization|cookie|set-cookie)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|(?:bearer\s+|basic\s+)?[^\s,;]+)"""
 )
@@ -18,6 +21,7 @@ SECRET = re.compile(
 def redact(s):
     # A cookie header can carry multiple semicolon-separated session values.
     s = re.sub(r"(?im)^(\s*(?:set-cookie|cookie)\s*:\s*).+$", r"\1[redacted]", str(s))
+    s = re.sub(r"(?i)\b(bearer|basic)\s+\S+", r"\1 [redacted]", s)
     s = SECRET.sub(r"\1[redacted]", str(s))
     s = re.sub(r"(://)[^\s/@]+:[^\s/@]+@", r"\1[redacted]@", s)
     return re.sub(
@@ -47,6 +51,10 @@ def parse(raw, fmt="text"):
         t = None
         if stamp:
             try:
+                if isinstance(stamp, (int, float)):
+                    stamp = datetime.fromtimestamp(
+                        stamp / 1000 if stamp > 1e11 else stamp, timezone.utc
+                    ).isoformat()
                 d = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
                 t = (
                     (d if d.tzinfo else d.replace(tzinfo=timezone.utc))
@@ -54,7 +62,7 @@ def parse(raw, fmt="text"):
                     .replace(tzinfo=None)
                     .isoformat()
                 )
-            except (ValueError, OverflowError):
+            except (ValueError, OverflowError, OSError):
                 pass
         level = {"WARNING": "WARN", "FATAL": "CRITICAL"}.get(
             str(level).upper(), str(level).upper()
@@ -74,7 +82,9 @@ def parse(raw, fmt="text"):
             dict(
                 id=len(rows) + 1,
                 message=msg,
-                service=redact(service or "unknown")[:150],
+                service=redact(service.strip())[:150]
+                if isinstance(service, str) and service.strip()
+                else "unknown",
                 timestamp=t,
                 level=level,
             )
@@ -85,9 +95,16 @@ def parse(raw, fmt="text"):
         if isinstance(d, dict):
             add(
                 d.get("message", d.get("msg", d.get("error"))),
-                d.get("timestamp", d.get("time")),
+                d.get("timestamp", d.get("time", d.get("@timestamp", d.get("ts")))),
                 d.get("level", d.get("severity")),
-                d.get("service", d.get("component")),
+                d.get("service.name")
+                or (
+                    d["service"].get("name")
+                    if isinstance(d.get("service"), dict)
+                    else d.get("service")
+                )
+                or d.get("component")
+                or d.get("app"),
             )
         else:
             rejected += 1
@@ -136,9 +153,50 @@ def parse(raw, fmt="text"):
                 if trace:
                     rows[-1]["level"] = "ERROR"
                 continue
-            m = HEAD.match(line.strip())
+            access = ACCESS.match(line)
+            if access:
+                date, request, status = access.groups()
+                try:
+                    date = datetime.strptime(date, "%d/%b/%Y:%H:%M:%S %z").isoformat()
+                except ValueError:
+                    date = None
+                add(
+                    f"{request} status={status}",
+                    date,
+                    "ERROR" if int(status) >= 400 else "INFO",
+                )
+                trace = False
+                continue
+            line = re.sub(
+                r"(^|\s)\[(DEBUG|INFO|WARN|ERROR|CRITICAL)\]\s+",
+                r"\1\2 ",
+                line.strip(),
+                count=1,
+            )
+            m = HEAD.match(line)
             if m:
                 t, l, s, msg = m.groups()
+                if l and not s:
+                    field = re.match(r"^service=([\w.-]+)\s+(.+)$", msg)
+                    if not field and t:
+                        field = PLAIN.match(msg)
+                    if field and field[1] not in {
+                        "request",
+                        "failed",
+                        "cannot",
+                        "invalid",
+                        "error",
+                        "missing",
+                        "could",
+                        "connection",
+                        "at",
+                        "no",
+                        "received",
+                        "unexpected",
+                        "unable",
+                        "timeout",
+                    }:
+                        s, msg = field.groups()
                 add(msg, t, l, s)
                 trace = "Traceback (most recent call last)" in msg
     if not rows:

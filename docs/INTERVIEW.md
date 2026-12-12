@@ -6,19 +6,19 @@
 
 ## Five-minute demonstration
 
-1. Open **Overview**. Point to the sample file name and distinguish *events*, *error events*, *density clusters* and *anomalous minutes*. Hover over the flat baseline and then the three-minute burst. Click the database timeout signature to inspect its matching events.
+1. Open **Overview**. Point to the sample label and distinguish *events*, *error events*, *density clusters* and *anomalous minutes*. Hover over the flat baseline and then the three-minute burst. Click the database timeout signature to inspect its matching events.
 2. Import **samples/mixed.json**. The capture has four events across three services, including a MongoDB refusal and an HTTP 503 four seconds later. Show why the loopback address is worth checking if the client runs in a container. The trace does not prove that the database caused the gateway response.
-3. Open the MongoDB reference excerpt and its source. Export a text investigation, then reopen it from History. The report stores the original retrieved chunks so that later knowledge-base changes do not rewrite the evidence.
+3. Open the MongoDB reference excerpt and its source. Export a text investigation, then reopen it from Investigations if you enabled local history before import. The report stores the original retrieved chunks so that later knowledge-base changes do not rewrite the evidence.
 4. Analyze **samples/import-failure.txt**. The failing code imports train_test_split from an obsolete namespace. The source-supported correction is specific because the input includes the import statement.
 5. For a privacy demonstration, choose a cloud provider, leave consent clear, and run an analysis. The result records local provenance. With a valid key, the consented path uses the provider. Without one, the fallback remains labelled. Turning off retention keeps the next report out of history.
 
 ## Questions worth preparing
 
-**Is the model trained?** The anomaly detector learns its reference from early capture windows. The TF-IDF vocabulary for clustering is fit on error templates from the current capture. DBSCAN discovers clusters without labels. The offline experiment separately fits its forest on earlier minutes and evaluates later minutes. Error categories and the default explanations come from authored diagnostic rules. OpenAI and Gemini provide optional external inference; this project does not train a foundation model.
+**Is the model trained?** The anomaly detector learns its reference from early capture windows. The TF-IDF vocabulary for clustering is fit on error templates from the current capture. DBSCAN discovers clusters without labels. The offline experiment separately fits its forest on earlier minutes and evaluates later minutes. Error categories and the default explanations come from authored diagnostic rules. Groq, OpenAI and Gemini provide optional external inference; this project does not train a foundation model.
 
 **Why both ML and a language model?** Counts, event IDs and density clusters are reproducible observations. A language model can connect supplied symptoms and documentation into readable troubleshooting steps. Each finding records its origin and referenced evidence so an engineer can inspect it.
 
-**What is retrieval doing?** The application chunks notes into overlapping segments, constructs TF-IDF vectors, projects the failure into the document vector space, and ranks chunks by cosine similarity. The provider sees the selected chunks. Source URLs are taken from trusted built-in metadata. Uploaded runbooks use local IDs. A short note about a rare internal component can be added and immediately retrieved.
+**What is retrieval doing?** The application chunks notes into overlapping segments, constructs TF-IDF vectors, projects the failure into the document vector space, and ranks chunks by cosine similarity with topic and minimum-overlap gates. The provider sees the selected chunks. Source URLs are taken from trusted built-in metadata. Uploaded runbooks use local IDs. A short note about a rare internal component can be added and immediately retrieved.
 
 **Why DBSCAN?** The number of error families is unknown. DBSCAN supports density-based groups and isolated noise. Exact repeated templates are collapsed with sample weights. A singleton remains visible, which matters when a rare crash is the incident. Unrelated failures with similar wording can still merge.
 
@@ -36,5 +36,5 @@
 
 - Built a local-first debugging platform using React, TypeScript, FastAPI and SQLite, supporting multiline stack traces, structured log imports, searchable investigations and downloadable evidence reports.
 - Implemented Isolation Forest minute-level anomaly detection, frequency-weighted TF-IDF/DBSCAN error clustering, robust spike detection and cross-service temporal correlation. Evaluated the detector on a chronological LogHub BGL holdout.
-- Developed an offline document retrieval pipeline with overlapping chunks and cosine search, plus consent-gated OpenAI and Gemini adapters, schema-validated findings, citation checks and a deterministic fallback.
+- Developed an offline document retrieval pipeline with overlapping chunks and cosine search, plus consent-gated Groq, OpenAI and Gemini adapters, schema-validated findings, citation checks and a deterministic fallback.
 - Tested parsing, persistence, retrieval, API limits and provider contracts with pytest and exercised the upload-to-export workflow in desktop and mobile Chromium viewports.

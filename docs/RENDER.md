@@ -4,13 +4,14 @@ The ZIP builds and runs with the included frontend. Keep `frontend/dist` in Git.
 
 ## Update an existing deployment
 
-In the existing Git checkout, copy in the changed 2.2 source files and built frontend. Preserve your repository metadata. If you make further frontend edits, run `npm ci` and `npm run build` inside `frontend` before staging the build. From the repository root, run:
+In the existing Git checkout, start with a clean working tree. Extract the ZIP outside the checkout, replace only the generated frontend/dist folder and overlay the remaining project contents at the repository root. Keep .git, .env and data intact. Avoid copying a second enclosing folder. Preserve your repository metadata. If you make further frontend edits, run `npm ci` and `npm run build` inside `frontend` before staging the build. From the repository root, run:
 
 ```powershell
 git status
-git add -A -- backend frontend tests .env.example render.yaml compose.yaml README.md docs/RENDER.md docs/pytest-results.txt docs/frontend-build.txt docs/browser-results.txt
+git add -A -- backend frontend tests evaluation samples README.md docs
+git diff --cached --check
 git diff --cached --stat
-git commit -m "Integrate Groq in TraceForge 2.2"
+git commit -m "Upgrade investigation workflow to TraceForge 3.0"
 git push
 ```
 
@@ -18,24 +19,7 @@ In your existing Render web service, open **Environment**, add `GROQ_API_KEY` an
 
 Use a synthetic sample to verify both paths. Analyze once with consent unchecked and confirm the local result. Analyze again with consent checked and enter your AI access code. The AI investigation panel should identify Groq and the configured model if inference succeeds. The access code is separate from your Groq API key. Only share the demo access code with people authorized to use your provider quota.
 
-## 1. Publish the public GitHub repository
-
-Create an empty **public** repository named `traceforge` on GitHub. Leave GitHub's README initialization unchecked because the ZIP includes a README. Open a terminal inside the extracted folder and replace YOUR_USERNAME in the remote.
-
-```powershell
-git init
-git add .
-git commit -m "Release TraceForge 2.2"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/traceforge.git
-git push -u origin main
-```
-
-If Git prompts for authentication, sign in to GitHub using the credential manager. Open the actual repository URL in a logged-out browser to confirm it is public. Keep `.env` and local SQLite files out of Git. The included `.gitignore` covers them.
-
-## 2. Deploy on Render
-
-Open the [Render dashboard](https://dashboard.render.com/). Choose **New → Blueprint** and connect the GitHub repository. Give Render access to the repository and apply the Blueprint. It reads `render.yaml`. Alternatively, choose **New → Web Service**, select the Python runtime, and use the exact values below.
+## Existing service settings
 
 | Setting | Value |
 |---|---|
@@ -54,8 +38,8 @@ Open the [Render dashboard](https://dashboard.render.com/). Choose **New → Blu
 
 Render supplies `PORT`, `RENDER_EXTERNAL_HOSTNAME` and `RENDER_EXTERNAL_URL`. The public deployment analyzes logs on its server, offers built-in retrieval and allows exports. Reports are session-only. Shared settings and knowledge-base edits are disabled. Groq runs only when both server credentials are configured and the user consents and supplies the demo access code. Use synthetic inputs for the public demo. The Windows launcher includes the full local experience with history, editable documents, settings and optional provider integration.
 
-## 3. Verify the actual submission links
+## Verify the actual submission links
 
-After Render shows **Live**, copy its actual HTTPS URL. Open it in a private browser, verify that `/healthz` shows `{"status":"ok"}`, then use **New investigation → Load sample → Analyze capture**. The sample should show 219 events, 69 errors and three anomalous minutes. Download a report. Submit the public GitHub repository URL and the actual Render HTTPS URL. The first request to a sleeping free service can take longer than subsequent requests.
+After Render shows **Live**, copy its actual HTTPS URL. Open it in a private browser, verify that `/healthz` shows `{"status":"ok"}`, then use **New Analysis → Samples → Multi-service incident → Analyze capture**. The sample should show 219 events, 69 errors and three anomalous minutes. Download a report. Submit the public GitHub repository URL and the actual Render HTTPS URL. The first request to a sleeping free service can take longer than subsequent requests.
 
 [Render FastAPI deployment guide](https://render.com/docs/deploy-fastapi) · [Render Blueprint reference](https://render.com/docs/blueprint-spec)

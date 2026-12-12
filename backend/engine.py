@@ -1,5 +1,6 @@
 from collections import Counter, defaultdict
 from datetime import datetime
+import re
 import numpy as np
 from sklearn.cluster import DBSCAN
 from sklearn.ensemble import IsolationForest
@@ -16,26 +17,53 @@ def forest(train, test, fraction):
     return model.fit(train).predict(test) == -1
 
 
+def group_pattern(message):
+    # Keep the benchmark template untouched. Normalize correlation IDs first.
+    text = re.sub(
+        r"\b(?:request|trace|span|correlation|req)[_-]?id[=:\s]+[\w.-]+",
+        "<id>",
+        message,
+        flags=re.I,
+    )
+    return template(
+        re.sub(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?Z?", "<time>", text)
+    )
+
+
 def cluster(errors):
+    # DBSCAN can connect two HTTP codes through a shared message scaffold.
+    families = defaultdict(list)
+    for row in errors:
+        signature = match(row["service"] + " " + row["message"])
+        name = signature[1] if signature else row["pattern"][:60]
+        discriminator = re.search(
+            r"(?:no module named|cannot find module)\s+['\"]?([\w.-]+)",
+            row["message"],
+            re.I,
+        )
+        families[(name, discriminator[1] if discriminator else "")].append(row)
+    groups = []
+    for (name, _), items in families.items():
+        for group in density_groups(items, len(groups)):
+            group["name"] = name or "Unclassified failure"
+            groups.append(group)
+    return sorted(groups, key=lambda g: -g["count"])
+
+
+def density_groups(errors, offset):
     patterns = Counter(r["pattern"] for r in errors)
     if not patterns:
         return []
     texts = list(patterns)
-    vectors = TfidfVectorizer(
-        analyzer="char", ngram_range=(1, 4), max_features=6000
-    ).fit_transform(texts)
-    # Bound peak memory for cosine distances while preserving DBSCAN neighborhoods.
-    from sklearn import config_context
-
-    with config_context(working_memory=32):
-        labels = DBSCAN(eps=0.45, min_samples=2, metric="cosine").fit_predict(
-            vectors, sample_weight=[patterns[t] for t in texts]
-        )
+    if len(texts) == 1:
+        labels = [0 if len(errors) > 1 else -1]
+    else:
+        labels = fit_clusters(texts, patterns)
     lookup = {t: int(v) for t, v in zip(texts, labels)}
     grouped = defaultdict(list)
     for r in errors:
         label = lookup[r["pattern"]]
-        key = f"C{label + 1:03}" if label >= 0 else f"S{r['id']:04}"
+        key = f"C{offset + label + 1:03}" if label >= 0 else f"S{r['id']:04}"
         r["cluster"] = key
         grouped[key].append(r)
     result = []
@@ -51,15 +79,31 @@ def cluster(errors):
                 severity="CRITICAL"
                 if any(r["level"] == "CRITICAL" for r in items)
                 else "ERROR",
-                evidence=[r["id"] for r in items[:4]],
+                evidence=[r["id"] for r in items],
                 category=items[0]["category"],
             )
         )
-    return sorted(result, key=lambda g: -g["count"])
+    return result
 
 
-def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION):
+def fit_clusters(texts, patterns):
+    vectors = TfidfVectorizer(
+        analyzer="char", ngram_range=(1, 4), max_features=6000
+    ).fit_transform(texts)
+    # Bound peak memory for cosine distances while preserving DBSCAN neighborhoods.
+    from sklearn import config_context
+
+    with config_context(working_memory=32):
+        labels = DBSCAN(eps=0.45, min_samples=2, metric="cosine").fit_predict(
+            vectors, sample_weight=[patterns[t] for t in texts]
+        )
+    return labels
+
+
+def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION, progress=lambda stage: None):
+    progress("Parsing events")
     rows, rejected = parse(raw, fmt)
+    progress("Identifying errors")
     rows.sort(key=lambda r: (r["timestamp"] is None, r["timestamp"] or "", r["id"]))
     seen = Counter()
     buckets = defaultdict(Minute)
@@ -72,7 +116,7 @@ def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION):
             errors.append(r)
         signature = match(r["service"] + " " + r["message"]) if is_error else None
         r.update(
-            pattern=template(r["message"]),
+            pattern=group_pattern(r["message"]),
             category=signature[0]
             if signature
             else ("Unclassified" if is_error else "Activity"),
@@ -90,7 +134,10 @@ def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION):
                         delta = (now - then).total_seconds()
                         if delta > 120:
                             break
-                        if service != r["service"]:
+                        if service != r["service"] and "unknown" not in (
+                            service,
+                            r["service"],
+                        ):
                             correlations.append(
                                 dict(
                                     title="Cross-service errors within two minutes",
@@ -102,7 +149,9 @@ def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION):
                             break
                 history.pop(r["service"], None)
                 history[r["service"]] = (now, r["id"])
+    progress("Grouping similar failures")
     groups = cluster(errors)
+    progress("Checking for unusual activity")
     ts = sorted(buckets)
     counts = np.asarray([buckets[t].errors for t in ts])
     scores, anomaly_status = score_capture([buckets[t] for t in ts], fraction)
@@ -130,6 +179,7 @@ def analyze(raw, fmt="text", fraction=DEFAULT_FRACTION):
     for r in rows:
         r["anomaly"] = (r["timestamp"] or "")[:16] in abnormal
     return dict(
+        affected=sorted({r["service"] for r in errors} - {"unknown"}),
         total=len(rows),
         errors=len(errors),
         warnings=sum(r["level"] == "WARN" for r in rows),
