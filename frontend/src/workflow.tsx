@@ -98,6 +98,8 @@ function Consent({
             />
             I agree to send up to eight redacted events, ML counts and retrieved
             document excerpts to {cfg.provider} ({cfg.ai_model}) for this run.
+            {cfg.provider === "groq" &&
+              " Groq may receive the same data once more if its JSON validation fails."}{" "}
             Redaction can miss private data.
           </label>
           {needsCode && (

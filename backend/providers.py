@@ -89,9 +89,9 @@ def groq_schema(schema):
     return formatted
 
 
-def groq_request(model, key, payload):
+def groq_request(model, key, payload, *, json_object=False):
     schema = payload.get("schema")
-    strict = model in GROQ_STRICT_MODELS and schema is not None
+    strict = not json_object and model in GROQ_STRICT_MODELS and schema is not None
     context = {k: v for k, v in payload.items() if k != "schema"} if strict else payload
     _, headers, body = openai_request(model, key, context)
     body["max_completion_tokens"] = 4096
@@ -229,10 +229,40 @@ def request(provider, model, payload):
             provider,
         )
         raise ProviderFailure("missing_key", "The server has no key for this provider.")
-    if provider == "groq":
-        limit_groq()
     build, decode = ADAPTERS[provider]
     url, headers, body = build(model, key, payload)
+    try:
+        return send_completion(provider, url, headers, body, decode)
+    except ProviderFailure as exc:
+        if (
+            provider != "groq"
+            or exc.status != "generation_validation"
+            or body["response_format"]["type"] != "json_schema"
+        ):
+            raise
+
+    # The first response rejected its generated JSON. Use the same context with
+    # the full local schema in the prompt. diagnose() still validates the result.
+    _, _, fallback = groq_request(model, key, payload, json_object=True)
+    fallback["messages"][0]["content"] += (
+        '\nUse punctuation after each event ID in explanation, as in "Event #<id>: <observation>".'
+    )
+    log.warning(
+        "Provider recovery provider=groq stage=recovery "
+        "format=json_object reason=json_validate_failed"
+    )
+    try:
+        return send_completion(provider, url, headers, fallback, decode)
+    except ProviderFailure as exc:
+        # Preserve the first HTTP response even when the retry is blocked or times out.
+        raise ProviderFailure(
+            exc.status, str(exc), attempted=True, response_received=True
+        ) from None
+
+
+def send_completion(provider, url, headers, body, decode):
+    if provider == "groq":
+        limit_groq()
     try:
         with httpx.Client(
             timeout=httpx.Timeout(25, connect=5), follow_redirects=False
@@ -248,6 +278,7 @@ def request(provider, model, payload):
         ) from None
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
+        error_code = "-"
         if provider == "groq":
             category, error_code, field, hint = groq_error_details(exc.response)
             log.warning(
@@ -261,6 +292,11 @@ def request(provider, model, payload):
             status, message = "authentication", "The provider rejected the key or model access."
         elif code == 429:
             status, message = "rate_limited", "The provider has rate-limited requests."
+        elif code == 400 and error_code == "json_validate_failed":
+            status, message = (
+                "generation_validation",
+                "Groq could not generate a response that passed its JSON validation.",
+            )
         elif code in (400, 404, 422):
             status = "rejected"
             message = (

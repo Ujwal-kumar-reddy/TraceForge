@@ -299,18 +299,159 @@ def test_groq_http_400_reports_only_allowlisted_diagnostics(
     client, monkeypatch, caplog, error, labels
 ):
     configure(client, monkeypatch)
-    route(monkeypatch, lambda req: httpx.Response(400, json={"error": error}))
+    formats = []
+
+    def serve(req):
+        formats.append(json.loads(req.content)["response_format"]["type"])
+        return httpx.Response(400, json={"error": error})
+
+    route(monkeypatch, serve)
     response = client.post(
         "/api/analyze", json={"logs": "ERROR HTTP 503", "consent": True}
     )
     assert response.status_code == 200
     report = response.json()
-    assert report["ai"]["status"] == "rejected"
+    if isinstance(error, dict) and error.get("code") == "json_validate_failed":
+        assert formats == ["json_schema", "json_object"]
+        assert report["ai"]["status"] == "generation_validation"
+        assert "passed its JSON validation" in report["reason"]
+    else:
+        assert formats == ["json_schema"]
+        assert report["ai"]["status"] == "rejected"
+        assert "response format support" in report["reason"]
     assert report["ai"]["response_received"]
     assert report["origin"] == "Local ML + rules"
     assert f"status=400 format=json_schema {labels}" in caplog.text
     for secret in ("private-payload", "fixture-key", "private-access-code"):
         assert secret not in caplog.text + response.text
+
+
+def generation_error():
+    return httpx.Response(
+        400,
+        json={
+            "error": {
+                "type": "invalid_request_error",
+                "code": "json_validate_failed",
+                "message": "Generated response did not match the schema.",
+                "failed_generation": "private-invalid-generation-marker",
+            },
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected_status"),
+    [
+        ("grounded", "generated"),
+        ("provider_rejected", "generation_validation"),
+        ("bad_json", "invalid_response"),
+        ("bad_schema", "invalid_response"),
+        ("unknown_evidence", "invalid_response"),
+        ("unknown_source", "invalid_response"),
+        ("truncated", "invalid_response"),
+        ("timeout", "timeout"),
+        ("local_budget", "rate_limited"),
+    ],
+)
+def test_exact_groq_generation_failure_has_one_bounded_recovery(
+    client, monkeypatch, caplog, outcome, expected_status
+):
+    configure(client, monkeypatch)
+    raw = {"logs": "ERROR [api] HTTP 503"}
+    local = client.post("/api/analyze", json=raw).json()
+    finding = local["finding"] | {"explanation": "Event #1: HTTP 503 was reported."}
+    assert finding["references"]
+    formats = []
+    first_context = None
+    if outcome == "local_budget":
+        monkeypatch.setattr(providers, "monotonic", lambda: 100)
+        providers._groq_calls.extend([100] * 4)
+
+    def serve(req):
+        nonlocal first_context
+        assert str(req.url) == "https://api.groq.com/openai/v1/chat/completions"
+        assert req.headers["Authorization"] == "Bearer fixture-key"
+        body = json.loads(req.content)
+        assert body["model"] == "openai/gpt-oss-20b"
+        assert body["max_completion_tokens"] == 4096
+        system = body["messages"][0]["content"]
+        context = json.loads(body["messages"][1]["content"])
+        fmt = body["response_format"]["type"]
+        formats.append(fmt)
+        if len(formats) == 1:
+            assert system == providers.SYSTEM
+            assert body["response_format"]["json_schema"]["strict"] is True
+            assert set(context) == {"events", "documents", "ml_findings"}
+            first_context = context
+            return generation_error()
+
+        assert len(formats) == 2
+        assert system.startswith(providers.SYSTEM)
+        assert "Event #<id>:" in system
+        assert body["response_format"] == {"type": "json_object"}
+        assert context.pop("schema") == diagnosis.Finding.model_json_schema()
+        assert context == first_context
+        if outcome == "provider_rejected":
+            return generation_error()
+        if outcome == "timeout":
+            raise httpx.ReadTimeout("private HTTP failure detail", request=req)
+        content = {
+            "bad_json": '{"private-invalid-generation-marker":',
+            "bad_schema": json.dumps(finding | {"steps": []}),
+            "unknown_evidence": json.dumps(finding | {"evidence": [99]}),
+            "unknown_source": json.dumps(finding | {"references": ["999:999"]}),
+        }.get(outcome, json.dumps(finding))
+        return httpx.Response(
+            200,
+            json={"choices": [{
+                "finish_reason": "length" if outcome == "truncated" else "stop",
+                "message": {"content": content},
+            }]},
+        )
+
+    route(monkeypatch, serve)
+    response = client.post("/api/analyze", json=raw | {"consent": True})
+    assert response.status_code == 200
+    report = response.json()
+    assert report["ai"]["status"] == expected_status
+    assert report["ai"]["response_received"]
+    assert report["ai"]["attempted_ids"] == [1]
+    if outcome == "local_budget":
+        assert formats == ["json_schema"]
+        assert len(providers._groq_calls) == 5
+    else:
+        assert formats == ["json_schema", "json_object"]
+        assert len(providers._groq_calls) == 2
+    if outcome == "grounded":
+        assert report["finding"] == finding
+        assert report["origin"] == "groq / openai/gpt-oss-20b"
+    else:
+        assert report["finding"] == local["finding"]
+        assert report["origin"] == "Local ML + rules"
+    assert "fixture-key" not in response.text + caplog.text
+    assert "private-invalid-generation-marker" not in response.text + caplog.text
+    assert "private HTTP failure detail" not in response.text + caplog.text
+
+
+def test_json_object_mode_does_not_retry_generation_failure(client, monkeypatch):
+    configure(client, monkeypatch)
+    assert client.put(
+        "/api/settings", json={"provider": "groq", "model": "fixture-json-model"}
+    ).status_code == 200
+    formats = []
+
+    def serve(req):
+        formats.append(json.loads(req.content)["response_format"]["type"])
+        return generation_error()
+
+    route(monkeypatch, serve)
+    report = client.post(
+        "/api/analyze", json={"logs": "ERROR [api] HTTP 503", "consent": True}
+    ).json()
+    assert formats == ["json_object"]
+    assert report["ai"]["status"] == "generation_validation"
+    assert report["origin"] == "Local ML + rules"
 
 
 def test_groq_app_request_budget(monkeypatch):

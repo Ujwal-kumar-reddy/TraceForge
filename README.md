@@ -1,4 +1,6 @@
-# TraceForge 3.0.2
+# TraceForge 3.0.3
+
+[3.0.3 Groq recovery and verification](docs/RELEASE-3.0.3.md)
 
 [3.0.2 Groq compatibility and verification](docs/RELEASE-3.0.2.md)
 
@@ -95,7 +97,7 @@ The knowledge base starts with sixteen project-authored reference notes linked t
 
 For Groq locally, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and restart. In **Settings**, select **Groq** and save. Use **Test connection** for a small provider request that contains zero log excerpts. Leave model override blank to use `GROQ_MODEL` or its default `openai/gpt-oss-20b`. OpenAI and Gemini remain available through their existing keys.
 
-In **New Analysis**, check the consent box to send selected redacted events, retrieved chunks and computed ML findings for that run. The **AI investigation** panel displays the provider, model, result provenance and links to the report’s supporting events and sources. Provider errors leave the rule-based report available. Groq calls are limited to five per rolling minute and 30 per rolling hour per server process, with an output token cap and no retries. On a public deployment, the application additionally requires an operator-issued access code and keeps the report session-only. Groq uses its OpenAI-compatible JSON mode and validates the response against the existing finding schema and source identifiers.
+In **New Analysis**, check the consent box to send selected redacted events, retrieved chunks and computed ML findings for that run. The **AI investigation** panel displays the provider, model, result provenance and links to the report’s supporting events and sources. Provider errors leave the rule-based report available. Groq calls are limited to five per rolling minute and 30 per rolling hour per server process, with an output token cap. If Groq rejects a strict completion with HTTP 400 `json_validate_failed`, TraceForge can retry once in JSON-object mode with the same redacted context and the full finding schema in the prompt. The retry counts as a provider call and uses the same local validation. On a public deployment, the application additionally requires an operator-issued access code and keeps the report session-only.
 
 | Environment variable | Purpose |
 |---|---|

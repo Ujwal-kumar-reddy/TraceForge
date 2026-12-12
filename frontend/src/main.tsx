@@ -225,7 +225,7 @@ function App() {
           <ShieldCheck />
           <span>
             {priv}
-            <small>TraceForge 3.0.2</small>
+            <small>TraceForge 3.0.3</small>
           </span>
         </div>
       </aside>

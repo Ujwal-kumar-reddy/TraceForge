@@ -98,6 +98,7 @@ def exercise(public=False):
                         else None,
                     )
                     consent = page.get_by_role("checkbox", name="I agree to send", exact=False)
+                    expect(page.get_by_text("Groq may receive the same data once more", exact=False)).to_be_visible()
                     code = page.get_by_label("Demo access code", exact=False)
                     first = page.get_by_role("button", name="Analyze capture", exact=True)
                     consent.check()
