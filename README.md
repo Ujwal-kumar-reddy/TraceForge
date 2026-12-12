@@ -1,4 +1,6 @@
-# TraceForge 3.0.1
+# TraceForge 3.0.2
+
+[3.0.2 Groq compatibility and verification](docs/RELEASE-3.0.2.md)
 
 [3.0.1 bug fix and verification](docs/RELEASE-3.0.1.md)
 

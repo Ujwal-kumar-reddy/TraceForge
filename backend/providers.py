@@ -11,6 +11,32 @@ import httpx
 
 log = logging.getLogger("traceforge.providers")
 GROQ_STRICT_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+GROQ_ERROR_CATEGORIES = {
+    "invalid_json_schema": "schema_rejected",
+    "invalid_schema": "schema_rejected",
+    "json_validate_failed": "generation_validation",
+    "structured_generation_failed": "generation_validation",
+    "model_not_found": "model_unavailable",
+    "model_decommissioned": "model_unavailable",
+    "context_length_exceeded": "context_limit",
+    "invalid_api_key": "authentication",
+    "rate_limit_exceeded": "rate_limit",
+}
+GROQ_ERROR_FIELDS = {
+    "model",
+    "messages",
+    "max_completion_tokens",
+    "reasoning_effort",
+    "reasoning_format",
+    "stream",
+    "tools",
+    "response_format",
+    "response_format.type",
+    "response_format.json_schema",
+    "response_format.json_schema.schema",
+    "response_format.json_schema.strict",
+}
+GROQ_SCHEMA_HINTS = ("minItems", "additionalProperties", "required", "anyOf", "enum")
 
 PROVIDERS = {
     "groq": ("GROQ_API_KEY", "openai/gpt-oss-20b"),
@@ -25,6 +51,7 @@ Explain what happened in the explanation field and cite supporting event IDs.
 Use ML counts and cluster observations as context, never as proof of root cause.
 Give ordered, diagnostic fixes and cite relevant supplied document chunks by ID.
 Use components only for exact service strings from cited events. Cite each observation with #ID in explanation. Omit all totals, since the server renders them. The provided events are representatives only. Never infer named technologies, paths, services or error codes. Documents are general guidance only. Phrase root_cause as a possibility. If evidence is insufficient say the cause is unknown. State missing information and concrete verification steps. Never claim confirmation.
+For a finding, include at least one item in each of evidence, steps, verification, and missing.
 Put integer event IDs in evidence, and cite them in explanation with a # prefix.
 Copy only relevant chunk IDs verbatim into references. Use an empty array if there are
 no relevant chunks. Suggest code only if grounded in the input. Use null otherwise."""
@@ -45,6 +72,23 @@ def openai_request(model, key, payload):
     )
 
 
+def groq_schema(schema):
+    """Use the documented Groq schema shape. Finding enforces array lengths."""
+    formatted = {key: value for key, value in schema.items() if key not in {"title", "minItems"}}
+    if "properties" in schema:
+        formatted["properties"] = {
+            name: groq_schema(value) for name, value in schema["properties"].items()
+        }
+    if "items" in schema:
+        formatted["items"] = groq_schema(schema["items"])
+    if schema.get("anyOf") == [{"type": "string"}, {"type": "null"}]:
+        formatted.pop("anyOf")
+        formatted["type"] = ["string", "null"]
+    elif "anyOf" in schema:
+        formatted["anyOf"] = [groq_schema(option) for option in schema["anyOf"]]
+    return formatted
+
+
 def groq_request(model, key, payload):
     schema = payload.get("schema")
     strict = model in GROQ_STRICT_MODELS and schema is not None
@@ -52,13 +96,12 @@ def groq_request(model, key, payload):
     _, headers, body = openai_request(model, key, context)
     body["max_completion_tokens"] = 4096
     if strict:
-        body["reasoning_effort"] = "low"
         body["response_format"] = {
             "type": "json_schema",
             "json_schema": {
                 "name": "traceforge_finding",
                 "strict": True,
-                "schema": schema,
+                "schema": groq_schema(schema),
             },
         }
     return "https://api.groq.com/openai/v1/chat/completions", headers, body
@@ -138,6 +181,46 @@ ADAPTERS = {
 }
 
 
+def groq_error_details(response):
+    """Return fixed labels only. An upstream error can echo private input."""
+    category, code, field, hint = "unclassified", "-", "-", "-"
+    if len(response.content) > 65_536:
+        return category, code, field, hint
+    try:
+        error = response.json()["error"]
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return category, code, field, hint
+    if not isinstance(error, dict):
+        return category, code, field, hint
+
+    upstream_code = error.get("code")
+    if isinstance(upstream_code, str) and upstream_code in GROQ_ERROR_CATEGORIES:
+        code = upstream_code
+        category = GROQ_ERROR_CATEGORIES[code]
+    elif error.get("type") == "invalid_request_error":
+        category = "request_validation"
+
+    param = error.get("param")
+    if isinstance(param, str) and param in GROQ_ERROR_FIELDS:
+        field = param
+
+    message = error.get("message")
+    if isinstance(message, str) and category in {"unclassified", "request_validation", "schema_rejected"}:
+        detail = message[:2048].casefold()
+        if (
+            category == "schema_rejected"
+            or field.startswith("response_format.json_schema")
+            or "invalid schema" in detail
+            or "invalid json schema" in detail
+        ):
+            category = "schema_rejected"
+            hint = next(
+                (keyword for keyword in GROQ_SCHEMA_HINTS if keyword.casefold() in detail),
+                "-",
+            )
+    return category, code, field, hint
+
+
 def request(provider, model, payload):
     key = os.getenv(PROVIDERS[provider][0], "").strip()
     if not key:
@@ -165,7 +248,15 @@ def request(provider, model, payload):
         ) from None
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
-        log.warning("Provider request failed provider=%s stage=http status=%d", provider, code)
+        if provider == "groq":
+            category, error_code, field, hint = groq_error_details(exc.response)
+            log.warning(
+                "Provider request failed provider=groq stage=http status=%d "
+                "format=%s category=%s code=%s field=%s schema_keyword=%s",
+                code, body["response_format"]["type"], category, error_code, field, hint,
+            )
+        else:
+            log.warning("Provider request failed provider=%s stage=http status=%d", provider, code)
         if code in (401, 403):
             status, message = "authentication", "The provider rejected the key or model access."
         elif code == 429:

@@ -54,11 +54,35 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
             "json_schema": {
                 "name": "traceforge_finding",
                 "strict": True,
-                "schema": diagnosis.Finding.model_json_schema(),
+                "schema": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": list(diagnosis.Finding.model_fields),
+                    "properties": {
+                        "verification": {"type": "array", "items": {"type": "string"}},
+                        "missing": {"type": "array", "items": {"type": "string"}},
+                        "title": {"type": "string"},
+                        "category": {"type": "string"},
+                        "explanation": {"type": "string"},
+                        "root_cause": {"type": "string"},
+                        "evidence": {"type": "array", "items": {"type": "integer"}},
+                        "alternatives": {"type": "array", "items": {"type": "string"}},
+                        "components": {"type": "array", "items": {"type": "string"}},
+                        "severity": {
+                            "type": "string",
+                            "enum": ["info", "warning", "error", "critical"],
+                        },
+                        "reasoning": {"type": "string"},
+                        "steps": {"type": "array", "items": {"type": "string"}},
+                        "code": {"type": ["string", "null"]},
+                        "prevention": {"type": "array", "items": {"type": "string"}},
+                        "references": {"type": "array", "items": {"type": "string"}},
+                        "limitations": {"type": "string"},
+                    },
+                },
             },
         }
-        assert body["reasoning_effort"] == "low"
-        assert "reasoning_format" not in body
+        assert set(body) == {"model", "response_format", "messages", "max_completion_tokens"}
         context = json.loads(body["messages"][1]["content"])
         assert "schema" not in context
         assert context["ml_findings"]["error_events"] == 1
@@ -205,10 +229,88 @@ def test_groq_response_format_matches_model_capability(model):
     strict = model != "other-model"
     assert body["response_format"]["type"] == ("json_schema" if strict else "json_object")
     assert ("schema" in json.loads(body["messages"][1]["content"])) is not strict
-    assert ("reasoning_effort" in body) is strict
+    assert "reasoning_effort" not in body
     _, _, connection = providers.groq_request(model, "unused", {"task": "Return a JSON object."})
     assert connection["response_format"] == {"type": "json_object"}
 
+
+
+@pytest.mark.parametrize("field", ["verification", "missing", "evidence", "steps"])
+def test_groq_wire_schema_preserves_required_nonempty_lists_locally(
+    client, monkeypatch, field
+):
+    configure(client, monkeypatch)
+    raw = {"logs": "ERROR [api] HTTP 503"}
+    local = client.post("/api/analyze", json=raw).json()
+    generated = local["finding"] | {"explanation": "Event #1 records HTTP 503.", field: []}
+
+    def serve(req):
+        wire = json.loads(req.content)["response_format"]["json_schema"]["schema"]
+        assert wire["properties"][field]["type"] == "array"
+        assert field in wire["required"]
+        assert "minItems" not in wire["properties"][field]
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": json.dumps(generated)}}]}
+        )
+
+    route(monkeypatch, serve)
+    report = client.post("/api/analyze", json=raw | {"consent": True}).json()
+    assert report["ai"]["status"] == "invalid_response"
+    assert "schema validation" in report["reason"]
+    assert report["finding"] == local["finding"]
+
+
+@pytest.mark.parametrize(
+    ("error", "labels"),
+    [
+        (
+            {
+                "type": "invalid_request_error",
+                "code": "invalid_json_schema",
+                "param": "response_format.json_schema.schema",
+                "message": "Invalid schema: minItems is not supported. private-payload",
+                "failed_generation": "fixture-key private-access-code",
+            },
+            "category=schema_rejected code=invalid_json_schema "
+            "field=response_format.json_schema.schema schema_keyword=minItems",
+        ),
+        (
+            {
+                "type": "invalid_request_error",
+                "code": "json_validate_failed",
+                "message": "Generated response did not match the schema. private-payload",
+                "failed_generation": "fixture-key private-access-code",
+            },
+            "category=generation_validation code=json_validate_failed field=- schema_keyword=-",
+        ),
+        (
+            {
+                "type": "invalid_request_error",
+                "code": "private-access-code",
+                "param": "fixture-key",
+                "message": "private-payload",
+            },
+            "category=request_validation code=- field=- schema_keyword=-",
+        ),
+        ("private-payload", "category=unclassified code=- field=- schema_keyword=-"),
+    ],
+)
+def test_groq_http_400_reports_only_allowlisted_diagnostics(
+    client, monkeypatch, caplog, error, labels
+):
+    configure(client, monkeypatch)
+    route(monkeypatch, lambda req: httpx.Response(400, json={"error": error}))
+    response = client.post(
+        "/api/analyze", json={"logs": "ERROR HTTP 503", "consent": True}
+    )
+    assert response.status_code == 200
+    report = response.json()
+    assert report["ai"]["status"] == "rejected"
+    assert report["ai"]["response_received"]
+    assert report["origin"] == "Local ML + rules"
+    assert f"status=400 format=json_schema {labels}" in caplog.text
+    for secret in ("private-payload", "fixture-key", "private-access-code"):
+        assert secret not in caplog.text + response.text
 
 
 def test_groq_app_request_budget(monkeypatch):
