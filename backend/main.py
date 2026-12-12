@@ -44,7 +44,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="TraceForge", version="3.0.3", lifespan=lifespan)
+app = FastAPI(title="TraceForge", version="3.0.4", lifespan=lifespan)
 log = logging.getLogger("traceforge")
 slots = BoundedSemaphore(2)
 calls = deque()

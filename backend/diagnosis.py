@@ -31,6 +31,19 @@ class Finding(BaseModel):
     limitations: str
 
 
+class GroundingFailure(ValueError):
+    """A failed grounding check identified by a fixed, safe reason code."""
+
+
+def finding_schema(event_ids, source_ids):
+    schema = Finding.model_json_schema()
+    fields = schema["properties"]
+    fields["evidence"]["items"]["enum"] = event_ids
+    if source_ids:
+        fields["references"]["items"]["enum"] = source_ids
+    return schema
+
+
 def diagnose(
     report,
     docs,
@@ -191,6 +204,7 @@ def diagnose(
         )
     elif provider in PROVIDERS and consent:
         try:
+            source_ids = [c["id"] for c in citations]
             payload = {
                 "events": [
                     {
@@ -204,7 +218,10 @@ def diagnose(
                     }
                     for r in rows
                 ],
-                "documents": citations,
+                "documents": [
+                    {"id": c["id"], "title": c["title"], "text": c["text"]}
+                    for c in citations
+                ],
                 "ml_findings": {
                     "total_events": report["total"],
                     "affected_services": len(report["affected"]),
@@ -222,19 +239,13 @@ def diagnose(
                         for g in groups[:8]
                     ],
                 },
-                "schema": Finding.model_json_schema(),
+                "schema": finding_schema(selected, source_ids),
             }
             submitted = selected
             raw = request(provider, model, payload)
             response_received = True
             result = Finding.model_validate(redact_output(json.loads(raw)))
-            if not set(result.evidence) <= set(selected) or not set(
-                result.references
-            ) <= {c["id"] for c in citations}:
-                raise ValueError("Unknown evidence reference.")
-            if re.search(r"https?://", result.model_dump_json(), re.I):
-                raise ValueError("Unexpected URL.")
-            validate_claims(result, payload["events"])
+            validate_claims(result, payload["events"], source_ids)
             status = "generated"
             f, origin, reason = (
                 result,
@@ -247,18 +258,22 @@ def diagnose(
             response_received = exc.response_received
             status = exc.status
             reason = str(exc) + " Local findings shown."
-        except (json.JSONDecodeError, RecursionError):
-            log.warning("Provider response failed provider=%s stage=json", provider)
+        except GroundingFailure as exc:
+            log.warning(
+                "Provider response failed provider=%s stage=grounding reason=%s",
+                provider,
+                exc,
+            )
             status = "invalid_response"
-            reason = "The provider returned invalid JSON. Local findings shown."
+            reason = "The provider response failed evidence validation. Local findings shown."
         except ValidationError:
             log.warning("Provider response failed provider=%s stage=schema", provider)
             status = "invalid_response"
             reason = "The provider response failed finding schema validation. Local findings shown."
-        except ValueError:
-            log.warning("Provider response failed provider=%s stage=grounding", provider)
+        except (ValueError, RecursionError):
+            log.warning("Provider response failed provider=%s stage=json", provider)
             status = "invalid_response"
-            reason = "The provider response failed evidence validation. Local findings shown."
+            reason = "The provider returned invalid JSON. Local findings shown."
     return dict(
         finding=f.model_dump(),
         sources=citations,
@@ -298,57 +313,99 @@ TECH = re.compile(
 )
 
 
-def validate_claims(f, events):
+HASH_CITATION = re.compile(r"(?<![\w#])#([0-9]+)(?!\w|[.:][0-9])")
+EVENT_MENTION = re.compile(r"(?:#|\bevent\s+)([0-9]+)", re.I)
+SOURCE_MENTION = re.compile(
+    r"\b(?:source(?:\s+chunk)?|chunk)\s*:?\s*#?([0-9]+:[0-9]+(?::[0-9]+)?)(?![\w:])",
+    re.I,
+)
+COLON_VALUE = re.compile(r"(?<![0-9:])[0-9]+:[0-9]+(?::[0-9]+)?(?![0-9:])")
+CERTAINTY = re.compile(
+    r"\b(?:confirmed cause|definitely|guaranteed|certainly|root cause is|confirmed that)\b",
+    re.I,
+)
+TOTAL = re.compile(
+    r"\b\d+\s+(?:total |affected |error )?(?:events?|services?|groups?|errors?|logs?|records?)\b",
+    re.I,
+)
+EVENT_SUBJECT = re.compile(r"\bevent\s+#?[0-9]+(?=\s+(?:records|logs)\b)", re.I)
+HTTP_STATUS = re.compile(r"\bHTTP(?:/[0-9]+(?:\.[0-9]+)?)?\s+[45][0-9]{2}\b", re.I)
+
+
+def contains_detail(context, token):
+    return re.search(r"(?<!\w)" + re.escape(token.lower()) + r"(?!\w)", context)
+
+
+def validate_claims(f, events, source_ids):
+    if not set(f.evidence) <= {r["id"] for r in events}:
+        raise GroundingFailure("unknown_evidence_id")
+    references = set(f.references)
+    if not references <= set(source_ids):
+        raise GroundingFailure("unknown_source_id")
+
+    prose = [
+        f.title,
+        f.category,
+        f.explanation,
+        f.root_cause,
+        *f.alternatives,
+        f.reasoning,
+        *f.steps,
+        *f.verification,
+        *f.prevention,
+        *f.missing,
+        f.limitations,
+        f.code or "",
+    ]
+    if any(re.search(r"https?://", text, re.I) for text in (*prose, *f.components)):
+        raise GroundingFailure("unexpected_url")
+    evidence = {str(i) for i in f.evidence}
+    if not evidence.intersection(HASH_CITATION.findall(f.explanation)):
+        raise GroundingFailure("missing_explanation_citation")
+
     cited = [r for r in events if r["id"] in f.evidence]
-    if not any(re.search(rf"#{i}\b", f.explanation) for i in f.evidence):
-        raise ValueError("Uncited explanation")
-    services = {r["service"] for r in cited}
-    if not set(f.components) <= services:
-        raise ValueError("Unknown component")
-    context = " ".join(
-        r["service"] + " " + r["level"] + " " + r["message"] for r in cited
-    ).lower()
-    prose = " ".join(
-        [
-            f.title,
-            f.category,
-            f.explanation,
-            f.root_cause,
-            *f.alternatives,
-            f.reasoning,
-            *f.steps,
-            *f.verification,
-            *f.prevention,
-            *f.missing,
-            f.limitations,
-            f.code or "",
-        ]
-    )
+    if not set(f.components) <= {r["service"] for r in cited}:
+        raise GroundingFailure("unknown_component")
     if not all(
         t.strip()
         for t in (
-            f.title,
-            f.category,
-            f.explanation,
-            f.root_cause,
-            *f.steps,
-            *f.verification,
-            *f.missing,
+            f.title, f.category, f.explanation, f.root_cause,
+            *f.steps, *f.verification, *f.missing,
         )
     ):
-        raise ValueError("Empty finding")
-    if re.search(
-        r"\b(?:confirmed cause|definitely|guaranteed|certainly|root cause is|confirmed that)\b|\b\d+\s+(?:total |affected |error )?(?:events?|services?|groups?|errors?|logs?|records?)\b",
-        prose,
-        re.I,
-    ):
-        raise ValueError("Unsupported certainty or totals")
-    for ref in re.findall(r"(?:#|event\s+)(\d+)", prose, re.I):
-        if int(ref) not in f.evidence:
-            raise ValueError("Unknown inline reference")
-    for ref in re.findall(r"\b\d+:\d+\b", prose):
-        if ref not in f.references and ref not in context:
-            raise ValueError("Unknown source")
-    for token in SPECIFIC.findall(prose) + TECH.findall(prose):
-        if not re.search(r"(?<!\w)" + re.escape(token.lower()) + r"(?!\w)", context):
-            raise ValueError("Unsupported detail")
+        raise GroundingFailure("blank_required_text")
+
+    context = " ".join(
+        r["service"] + " " + r["level"] + " " + r["message"] for r in cited
+    ).lower()
+    colon_literals = set(COLON_VALUE.findall(context))
+    for row in cited:
+        if stamp := row["timestamp"]:
+            colon_literals.update((stamp[11:16], stamp[11:19]))
+    # A canonical Python exception identifies the language in the cited event.
+    python_exception = contains_detail(context, "ModuleNotFoundError")
+    for text in prose:
+        if CERTAINTY.search(text):
+            raise GroundingFailure("unsupported_certainty")
+        if not set(EVENT_MENTION.findall(text)) <= evidence:
+            raise GroundingFailure("uncited_inline_event_id")
+        if (
+            not set(SOURCE_MENTION.findall(text)) <= references
+            or not set(COLON_VALUE.findall(text)) <= references | colon_literals
+        ):
+            raise GroundingFailure("uncited_inline_source_id")
+        # Check totals after distinguishing valid citations, times and status codes.
+        count_text = EVENT_SUBJECT.sub("cited event", COLON_VALUE.sub("citation or time", text))
+        count_text = HTTP_STATUS.sub(
+            lambda m: "HTTP status" if contains_detail(context, m[0]) else m[0],
+            count_text,
+        )
+        if TOTAL.search(count_text):
+            raise GroundingFailure("unsupported_total")
+        if any(not contains_detail(context, token) for token in SPECIFIC.findall(text)):
+            raise GroundingFailure("unsupported_detail")
+        for token in TECH.findall(text):
+            if token.lower() == "python" and python_exception:
+                continue
+            if not contains_detail(context, token):
+                raise GroundingFailure("unsupported_technology")

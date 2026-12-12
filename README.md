@@ -1,4 +1,6 @@
-# TraceForge 3.0.3
+# TraceForge 3.0.4
+
+[3.0.4 grounding audit and verification](docs/RELEASE-3.0.4.md)
 
 [3.0.3 Groq recovery and verification](docs/RELEASE-3.0.3.md)
 
@@ -92,7 +94,7 @@ The knowledge base starts with sixteen project-authored reference notes linked t
 2. Chunk by word boundaries into up to 120 words with a stride of 95. Assign a document-and-chunk ID.
 3. Fit a character 3–5-gram TF-IDF embedding space on the current chunks. Project the leading failure into that same space.
 4. Rank by cosine similarity. Curated sources need a matching topic and similarity of at least 0.065. Custom chunks need a shared non-generic term and at least 0.16 similarity. Return zero to three chunks. The score is lexical similarity. Identifiers and error names match well, while paraphrases may be missed.
-5. With per-run consent, send bounded representative events, retrieved chunks and the output schema to the selected provider alongside ML counts and cluster findings. On return, validate the structured fields and check event and citation IDs against the supplied context. The frontend resolves links from stored source metadata.
+5. With per-run consent, send bounded representative events, retrieved chunks and the output schema to the selected provider alongside ML counts and cluster findings. The request schema lists the available event and source IDs. On return, validate those IDs, the structured fields and the grounding of the prose against the same context. The frontend resolves source links from server-owned metadata. Server diagnostics identify failed grounding checks by fixed reason code.
 6. Without consent, a key, or a valid provider response, show a labelled **Local ML + rules** diagnosis, with the reason recorded in the report. Reference validation checks provenance. It cannot establish that a generated explanation is true.
 
 For Groq locally, copy `.env.example` to `.env`, set `GROQ_API_KEY`, and restart. In **Settings**, select **Groq** and save. Use **Test connection** for a small provider request that contains zero log excerpts. Leave model override blank to use `GROQ_MODEL` or its default `openai/gpt-oss-20b`. OpenAI and Gemini remain available through their existing keys.

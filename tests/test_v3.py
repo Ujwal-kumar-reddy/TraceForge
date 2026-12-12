@@ -104,31 +104,81 @@ def test_shifts(kind):
 
 
 @pytest.mark.parametrize(
-    "change",
+    ("change", "reason"),
     [
-        {"root_cause": "ETIMEDOUT"},
-        {"explanation": "#1 ECONNREFUSED"},
-        {"alternative": "unknown field"},
-        {"root_cause": "payment gateway failed"},
-        {"components": ["gateway"]},
-        {"references": ["123:88"]},
-        {"steps": []},
-        {"explanation": "#1 There were 2 events"},
-        {"root_cause": "PostgreSQL was down"},
-        {"explanation": "#1 and #77"},
-        {"explanation": "No citation"},
-        {"root_cause": "Check /private/path"},
-        {"evidence": [99]},
+        ({"root_cause": "ETIMEDOUT"}, "unsupported_detail"),
+        ({"explanation": "#1 ECONNREFUSED"}, "unsupported_detail"),
+        ({"alternative": "unknown field"}, None),
+        ({"root_cause": "payment gateway failed"}, "unsupported_technology"),
+        ({"components": ["gateway"]}, "unknown_component"),
+        ({"references": ["123:88"]}, "unknown_source_id"),
+        ({"steps": []}, None),
+        ({"steps": [" "]}, "blank_required_text"),
+        ({"explanation": "#1 There were 2 events"}, "unsupported_total"),
+        ({"root_cause": "PostgreSQL was down"}, "unsupported_technology"),
+        ({"explanation": "#1 and #77"}, "uncited_inline_event_id"),
+        ({"explanation": "No citation"}, "missing_explanation_citation"),
+        ({"root_cause": "Check /private/path"}, "unsupported_detail"),
+        ({"evidence": [99]}, "unknown_evidence_id"),
+        ({"reasoning": "The root cause is a timeout."}, "unsupported_certainty"),
+        ({"explanation": "#1: Source 10:03 describes the issue."}, "uncited_inline_source_id"),
+        ({"reasoning": "Go to https://private-response-fixture.example"}, "unexpected_url"),
     ],
 )
-def test_ungrounded(monkeypatch, change):
-    f = local(DB)["finding"] | change
+def test_ungrounded(monkeypatch, caplog, change, reason):
+    local_finding = local(DB)["finding"]
+    f = local_finding | change | {"limitations": "private-response-marker"}
     monkeypatch.setattr(diagnosis, "request", lambda *a: json.dumps(f))
     result = diagnosis.diagnose(analyze(DB), main.DEMO_DOCUMENTS, "groq", "model", True)
     assert (
         result["ai"]["status"] == "invalid_response"
         and result["origin"] == "Local ML + rules"
+        and result["finding"] == local_finding
     )
+    if reason:
+        assert f"stage=grounding reason={reason}" in caplog.text
+    else:
+        assert "stage=schema" in caplog.text and "stage=grounding" not in caplog.text
+    assert "private-response-marker" not in caplog.text
+    assert "private-response-fixture" not in caplog.text
+    assert "/private/path" not in caplog.text
+    assert "123:88" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("explanation", "status", "reason"),
+    [
+        ("Event #2: HTTP 503 at 10:03.", "generated", None),
+        ("Event #2: HTTP 503 at 10:03:00.", "generated", None),
+        ("Event #2: HTTP 503. Source 5:1 records general status guidance.", "generated", None),
+        ("Event #2: HTTP 503. Source: 10:03:00 explains the failure.", "invalid_response", "uncited_inline_source_id"),
+        ("Event #2: HTTP 503. Source 10:03 covers the failure.", "invalid_response", "uncited_inline_source_id"),
+        ("Event #2: HTTP 404.", "invalid_response", "unsupported_detail"),
+        ("Event #2: The API emitted 503 errors.", "invalid_response", "unsupported_total"),
+        ("Event #2: HTTP 503 at 10:0.", "invalid_response", "uncited_inline_source_id"),
+        ("Event #2: HTTP 503; earlier event 1 failed.", "invalid_response", "uncited_inline_event_id"),
+        ("Event #2: HTTP 503. Python handled the response.", "invalid_response", "unsupported_technology"),
+    ],
+)
+def test_grounding_distinguishes_prompt_ids_times_and_details(
+    monkeypatch, caplog, explanation, status, reason
+):
+    raw = "INFO [api] Ready\n2026-12-12T10:03:00Z ERROR [api] HTTP 503"
+    finding = local(raw)["finding"] | {"explanation": explanation}
+
+    def provider_request(provider, model, payload):
+        assert [event["id"] for event in payload["events"]] == [2]
+        assert [source["id"] for source in payload["documents"]] == ["5:1"]
+        return json.dumps(finding)
+
+    monkeypatch.setattr(diagnosis, "request", provider_request)
+    report = diagnosis.diagnose(analyze(raw), main.DEMO_DOCUMENTS, "groq", "model", True)
+    assert report["ai"]["status"] == status
+    if reason:
+        assert f"stage=grounding reason={reason}" in caplog.text
+        assert report["finding"] == local(raw)["finding"]
+    else:
+        assert report["finding"] == finding
 
 
 def test_totals(monkeypatch):

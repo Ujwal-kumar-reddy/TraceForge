@@ -32,17 +32,34 @@ def route(monkeypatch, handler):
     )
 
 
-def test_groq_grounded_generation_and_model_override(client, monkeypatch):
+@pytest.mark.parametrize(
+    ("logs", "explanation", "title", "source_id"),
+    [
+        (
+            "ERROR [api] HTTP 503 password=hunter2 gsk_example_secret_token",
+            "Event #1 records HTTP 503. Source 5:1 provides general status guidance.",
+            "HTTP 503 service unavailable",
+            "5:1",
+        ),
+        (
+            "ModuleNotFoundError: No module named 'pandas'",
+            "Event #1: Python reported ModuleNotFoundError. Source 1:1 describes the exception.",
+            "Python module import failure",
+            "1:1",
+        ),
+    ],
+)
+def test_groq_grounded_generation_and_model_override(
+    client, monkeypatch, logs, explanation, title, source_id
+):
     configure(client, monkeypatch)
     cfg = client.get("/api/settings").json()
     assert cfg["ai_configured"] and cfg["ai_model"] == "openai/gpt-oss-20b"
-    raw = {"logs": "ERROR [api] HTTP 503 password=hunter2 gsk_example_secret_token"}
+    raw = {"logs": logs}
     local = client.post("/api/analyze", json=raw).json()
     assert local["ai"]["status"] == "consent_required"
-    finding = local["finding"] | {
-        "explanation": "Event #1. Mock response used for transport verification."
-    }
-    assert finding["references"]
+    finding = local["finding"] | {"explanation": explanation, "title": title}
+    assert finding["references"] == [source_id]
 
     def serve(req):
         assert str(req.url) == "https://api.groq.com/openai/v1/chat/completions"
@@ -65,7 +82,7 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
                         "category": {"type": "string"},
                         "explanation": {"type": "string"},
                         "root_cause": {"type": "string"},
-                        "evidence": {"type": "array", "items": {"type": "integer"}},
+                        "evidence": {"type": "array", "items": {"type": "integer", "enum": [1]}},
                         "alternatives": {"type": "array", "items": {"type": "string"}},
                         "components": {"type": "array", "items": {"type": "string"}},
                         "severity": {
@@ -76,7 +93,7 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
                         "steps": {"type": "array", "items": {"type": "string"}},
                         "code": {"type": ["string", "null"]},
                         "prevention": {"type": "array", "items": {"type": "string"}},
-                        "references": {"type": "array", "items": {"type": "string"}},
+                        "references": {"type": "array", "items": {"type": "string", "enum": [source_id]}},
                         "limitations": {"type": "string"},
                     },
                 },
@@ -86,7 +103,10 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
         context = json.loads(body["messages"][1]["content"])
         assert "schema" not in context
         assert context["ml_findings"]["error_events"] == 1
-        assert context["documents"][0]["id"] in finding["references"]
+        assert context["documents"] == [
+            {"id": c["id"], "title": c["title"], "text": c["text"]} for c in local["sources"]
+        ]
+        assert "documents[].id" in body["messages"][0]["content"]
         assert all(
             secret not in str(context)
             for secret in ("hunter2", "gsk_example_secret_token", "fixture-key")
@@ -114,6 +134,7 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
     assert result["ai"]["status"] == "generated"
     assert result["ai"]["response_received"]
     assert result["finding"] == finding
+    assert result["sources"] == local["sources"]
     assert "fixture-key" not in json.dumps(result)
     cfg = client.put(
         "/api/settings", json={"provider": "groq", "model": "openai/gpt-oss-120b"}
@@ -172,6 +193,7 @@ def test_provider_failure_keeps_local_report(client, monkeypatch, caplog, remote
     assert response.json()["ai"]["attempted_ids"] == [1]
     assert response.json()["ai"]["response_received"] is (remote != "timeout")
     assert f"stage={stage}" in caplog.text
+    assert len(providers._groq_calls) == 1
     assert "private upstream diagnostics" not in response.text + caplog.text
     assert "fixture-key" not in response.text + caplog.text
 
@@ -390,7 +412,9 @@ def test_exact_groq_generation_failure_has_one_bounded_recovery(
         assert system.startswith(providers.SYSTEM)
         assert "Event #<id>:" in system
         assert body["response_format"] == {"type": "json_object"}
-        assert context.pop("schema") == diagnosis.Finding.model_json_schema()
+        assert context.pop("schema") == diagnosis.finding_schema(
+            [1], [source["id"] for source in local["sources"]]
+        )
         assert context == first_context
         if outcome == "provider_rejected":
             return generation_error()
