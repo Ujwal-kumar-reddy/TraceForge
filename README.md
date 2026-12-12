@@ -1,4 +1,6 @@
-# TraceForge 3.0
+# TraceForge 3.0.1
+
+[3.0.1 bug fix and verification](docs/RELEASE-3.0.1.md)
 
 **Find the problem. Fix it faster.** [Release report and measurements](docs/RELEASE-3.md) · [Investigation](docs/screenshots/investigation.png) · [Python diagnosis](docs/screenshots/python.png) · [Mobile](docs/screenshots/mobile.png)
 

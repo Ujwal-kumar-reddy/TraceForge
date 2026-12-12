@@ -72,6 +72,7 @@ export interface Report {
   ai?: {
     consent?: boolean;
     attempted_ids?: number[];
+    response_received?: boolean;
     provider: string;
     model: string | null;
     status: string;

@@ -44,7 +44,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="TraceForge", version="3.0", lifespan=lifespan)
+app = FastAPI(title="TraceForge", version="3.0.1", lifespan=lifespan)
 log = logging.getLogger("traceforge")
 slots = BoundedSemaphore(2)
 calls = deque()
@@ -109,13 +109,18 @@ app.add_middleware(
 )
 
 
+MAX_AI_ACCESS_CODE = 256
+
+
 class Input(BaseModel):
     logs: str = Field(min_length=1, max_length=2000000)
     format: Literal["text", "json", "csv"] = "text"
     sample: bool = False
     consent: bool = False
     consent_provider: Literal["openai", "gemini", "groq"] | None = None
-    ai_access_code: SecretStr = Field(default=SecretStr(""), max_length=256)
+    ai_access_code: SecretStr = Field(
+        default=SecretStr(""), max_length=MAX_AI_ACCESS_CODE
+    )
 
 
 class Settings(BaseModel):
@@ -136,6 +141,12 @@ class Doc(BaseModel):
 @app.exception_handler(RequestValidationError)
 async def validation_error(req, exc):
     err = exc.errors()[0]
+    if err["loc"] == ("body", "ai_access_code"):
+        log.warning("Analysis authorization failed stage=request_validation")
+        return JSONResponse(
+            {"detail": f"Enter a demo access code of at most {MAX_AI_ACCESS_CODE} characters."},
+            422,
+        )
     return JSONResponse(
         {"detail": ".".join(map(str, err["loc"])) + " — " + err["msg"]}, 422
     )
@@ -368,7 +379,7 @@ def del_doc(id: int):
 def public_ai_code():
     # Require a sufficiently long shared code to enable Groq in public demo mode.
     code = os.getenv("TRACEFORGE_GROQ_DEMO_TOKEN", "").strip()
-    return code if 24 <= len(code) <= 256 else ""
+    return code if 24 <= len(code) <= MAX_AI_ACCESS_CODE else ""
 
 
 @app.get("/api/settings")
@@ -401,6 +412,7 @@ def configure(s: Settings):
 def connection(s: Settings):
     limit()
     if PUBLIC_DEMO and s.provider != "local":
+        log.warning("Provider connection denied stage=authorization")
         raise HTTPException(403, "The public demo uses the local engine.")
     if s.provider == "local":
         return {"message": "Local engine available."}

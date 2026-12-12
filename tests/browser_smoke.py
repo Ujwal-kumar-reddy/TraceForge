@@ -30,8 +30,8 @@ def exercise(public=False):
             | {
                 "TRACEFORGE_PUBLIC_DEMO": "1" if public else "0",
                 "RENDER": "false",
-                "GROQ_API_KEY": "",
-                "TRACEFORGE_GROQ_DEMO_TOKEN": "",
+                "GROQ_API_KEY": "fixture-key" if public else "",
+                "TRACEFORGE_GROQ_DEMO_TOKEN": "server-only-fixture-demo-code" if public else "",
             },
             cwd=ROOT,
         )
@@ -90,10 +90,53 @@ def exercise(public=False):
                     nav("New Analysis")
                     click("Paste")
                     page.locator("textarea").fill("ERROR [database] Connection timeout")
+                    analysis_requests = []
+                    page.on(
+                        "request",
+                        lambda request: analysis_requests.append(request.post_data_json)
+                        if request.method == "POST" and "/api/analyze?" in request.url
+                        else None,
+                    )
+                    consent = page.get_by_role("checkbox", name="I agree to send", exact=False)
+                    code = page.get_by_label("Demo access code", exact=False)
+                    first = page.get_by_role("button", name="Analyze capture", exact=True)
+                    consent.check()
+                    code.fill("x" * 955)
+                    expect(first).to_be_disabled()
+                    expect(page.get_by_role("alert")).to_contain_text("at most 256 characters")
+                    assert not analysis_requests
+                    consent.uncheck()
+                    consent.check()
+                    expect(code).to_have_value("")
+                    consent.uncheck()
                     click("Analyze capture")
                     expect(
                         page.get_by_role("heading", name="Operation timed out")
                     ).to_be_visible()
+                    assert analysis_requests[0]["logs"] == "ERROR [database] Connection timeout"
+                    assert "ai_access_code" not in analysis_requests[0]
+                    assert "consent_provider" not in analysis_requests[0]
+
+                    rerun = page.get_by_role("button", name="Re-run with AI", exact=True)
+                    expect(rerun).to_be_disabled()
+                    consent.check()
+                    expect(code).to_have_value("")
+                    code.fill("x" * 955)
+                    expect(rerun).to_be_disabled()
+                    expect(page.get_by_role("alert")).to_contain_text("at most 256 characters")
+                    assert len(analysis_requests) == 1
+                    entered = "wrong-but-short-fixture-code"
+                    code.fill(entered)
+                    click("Re-run with AI")
+                    expect(page.get_by_text("The public demo requires a valid AI access code.", exact=False)).to_be_visible()
+                    posted = analysis_requests[1]
+                    assert posted["ai_access_code"] == entered
+                    assert posted["consent"] is True and posted["consent_provider"] == "groq"
+                    assert posted["format"] == "json" and "Connection timeout" in posted["logs"]
+                    expect(rerun).to_be_disabled()
+                    assert page.evaluate("sessionStorage.length") == 0
+                    assert entered not in page.evaluate("JSON.stringify(localStorage)")
+                    assert not errors, errors
                     assert page.request.get(base + "/api/reports").json() == []
                     page.goto(base)
                     expect(
@@ -101,7 +144,7 @@ def exercise(public=False):
                     ).to_be_visible()
                     assert not (Path(tmp) / "browser.sqlite3").exists()
                     print(
-                        "PASS public demo over HTTP, health, analysis, reload, session isolation and no SQLite writes"
+                        "PASS public Groq-gated demo over HTTP, initial and re-run access-code validation, consent, field mapping, wrong-code denial, reload, session isolation and no SQLite writes"
                     )
                     browser.close()
                     return

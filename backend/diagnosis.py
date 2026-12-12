@@ -1,11 +1,14 @@
 import json
+import logging
 import re
 from typing import Literal
-import httpx
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from .catalog import match
 from .knowledge import retrieve
 from .ingest import redact
+from .providers import PROVIDERS, ProviderFailure, request
+
+log = logging.getLogger("traceforge.diagnosis")
 
 
 class Finding(BaseModel):
@@ -26,9 +29,6 @@ class Finding(BaseModel):
     prevention: list[str]
     references: list[str]
     limitations: str
-
-
-from .providers import PROVIDERS, ProviderFailure, request
 
 
 def diagnose(
@@ -175,12 +175,16 @@ def diagnose(
         limitations="The primary finding covers one signature. Other clusters may have independent causes.",
     )
     submitted = []
+    response_received = False
     origin = "Local ML + rules"
     reason = "External analysis disabled for this run."
     status = "local" if provider == "local" else "consent_required"
     if status == "consent_required":
         reason = "AI consent was not given for this provider. Local findings shown."
     if access_denied:
+        log.warning(
+            "Analysis denied provider=%s stage=authorization reason=access_code", provider
+        )
         status = "access_denied"
         reason = (
             "The public demo requires a valid AI access code. Local findings shown."
@@ -221,9 +225,9 @@ def diagnose(
                 "schema": Finding.model_json_schema(),
             }
             submitted = selected
-            result = Finding.model_validate_json(
-                redact_output(request(provider, model, payload))
-            )
+            raw = request(provider, model, payload)
+            response_received = True
+            result = Finding.model_validate(redact_output(json.loads(raw)))
             if not set(result.evidence) <= set(selected) or not set(
                 result.references
             ) <= {c["id"] for c in citations}:
@@ -238,13 +242,23 @@ def diagnose(
                 "Validated provider response.",
             )
         except ProviderFailure as exc:
-            if exc.status in {"missing_key"} or "TraceForge" in str(exc):
+            if not exc.attempted:
                 submitted = []
+            response_received = exc.response_received
             status = exc.status
             reason = str(exc) + " Local findings shown."
-        except (ValueError, KeyError, IndexError, TypeError, httpx.HTTPError):
+        except (json.JSONDecodeError, RecursionError):
+            log.warning("Provider response failed provider=%s stage=json", provider)
             status = "invalid_response"
-            reason = "The provider response failed validation. Local findings shown."
+            reason = "The provider returned invalid JSON. Local findings shown."
+        except ValidationError:
+            log.warning("Provider response failed provider=%s stage=schema", provider)
+            status = "invalid_response"
+            reason = "The provider response failed finding schema validation. Local findings shown."
+        except ValueError:
+            log.warning("Provider response failed provider=%s stage=grounding", provider)
+            status = "invalid_response"
+            reason = "The provider response failed evidence validation. Local findings shown."
     return dict(
         finding=f.model_dump(),
         sources=citations,
@@ -254,6 +268,7 @@ def diagnose(
         ai={
             "consent": consent,
             "attempted_ids": submitted,
+            "response_received": response_received,
             "provider": provider,
             "model": model or None,
             "status": status,
@@ -261,17 +276,14 @@ def diagnose(
     )
 
 
-def redact_output(raw):
-    def clean(value):
-        if isinstance(value, str):
-            return redact(value)
-        if isinstance(value, list):
-            return [clean(v) for v in value]
-        if isinstance(value, dict):
-            return {k: clean(v) for k, v in value.items()}
-        return value
-
-    return json.dumps(clean(json.loads(raw)))
+def redact_output(value):
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, list):
+        return [redact_output(item) for item in value]
+    if isinstance(value, dict):
+        return {key: redact_output(item) for key, item in value.items()}
+    return value
 
 
 # Keep observed facts server-owned. Reject common unsupported specifics even

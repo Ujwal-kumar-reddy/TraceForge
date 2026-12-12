@@ -49,8 +49,18 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
         assert req.headers["Authorization"] == "Bearer fixture-key"
         body = json.loads(req.content)
         assert body["model"] == "openai/gpt-oss-20b"
-        assert body["response_format"] == {"type": "json_object"}
+        assert body["response_format"] == {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "traceforge_finding",
+                "strict": True,
+                "schema": diagnosis.Finding.model_json_schema(),
+            },
+        }
+        assert body["reasoning_effort"] == "low"
+        assert "reasoning_format" not in body
         context = json.loads(body["messages"][1]["content"])
+        assert "schema" not in context
         assert context["ml_findings"]["error_events"] == 1
         assert context["documents"][0]["id"] in finding["references"]
         assert all(
@@ -64,7 +74,10 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
                 "choices": [
                     {
                         "finish_reason": "stop",
-                        "message": {"content": json.dumps(finding)},
+                        "message": {
+                            "content": json.dumps(finding),
+                            "reasoning": "Separate reasoning must never become a finding.",
+                        },
                     }
                 ]
             },
@@ -75,6 +88,7 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
         "/api/analyze", json=raw | {"consent": True, "consent_provider": "groq"}
     ).json()
     assert result["ai"]["status"] == "generated"
+    assert result["ai"]["response_received"]
     assert result["finding"] == finding
     assert "fixture-key" not in json.dumps(result)
     cfg = client.put(
@@ -84,25 +98,43 @@ def test_groq_grounded_generation_and_model_override(client, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("remote", "status"),
+    ("remote", "status", "stage"),
     [
-        (401, "authentication"),
-        (429, "rate_limited"),
-        (500, "unavailable"),
-        (400, "rejected"),
-        ("timeout", "timeout"),
-        ("invalid", "invalid_response"),
+        (401, "authentication", "http"),
+        (429, "rate_limited", "http"),
+        (500, "unavailable", "http"),
+        (400, "rejected", "http"),
+        ("timeout", "timeout", "transport"),
+        ("bad_envelope", "invalid_response", "envelope"),
+        ("truncated", "invalid_response", "envelope"),
+        ("bad_json", "invalid_response", "json"),
+        ("invalid", "invalid_response", "schema"),
+        ("ungrounded", "invalid_response", "grounding"),
     ],
 )
-def test_provider_failure_keeps_local_report(client, monkeypatch, remote, status):
+def test_provider_failure_keeps_local_report(client, monkeypatch, caplog, remote, status, stage):
     configure(client, monkeypatch)
+
+    local = client.post("/api/analyze", json={"logs": "ERROR HTTP 503"}).json()
 
     def serve(req):
         if remote == "timeout":
             raise httpx.ReadTimeout("Mock timeout", request=req)
-        if remote == "invalid":
+        if remote == "bad_envelope":
+            return httpx.Response(200, text="private upstream diagnostics")
+        if remote in {"truncated", "bad_json", "invalid", "ungrounded"}:
+            content = {
+                "truncated": "{}",
+                "bad_json": '{"private upstream diagnostics":',
+                "invalid": '{"title":"private upstream diagnostics"}',
+                "ungrounded": json.dumps(local["finding"] | {"references": ["999:99"]}),
+            }[remote]
             return httpx.Response(
-                200, json={"choices": [{"message": {"content": "{}"}}]}
+                200,
+                json={"choices": [{
+                    "finish_reason": "length" if remote == "truncated" else "stop",
+                    "message": {"content": content},
+                }]},
             )
         return httpx.Response(remote, text="private upstream diagnostics")
 
@@ -112,10 +144,15 @@ def test_provider_failure_keeps_local_report(client, monkeypatch, remote, status
     )
     assert response.status_code == 200 and response.json()["ai"]["status"] == status
     assert response.json()["origin"] == "Local ML + rules"
-    assert "private upstream diagnostics" not in response.text
+    assert response.json()["finding"] == local["finding"]
+    assert response.json()["ai"]["attempted_ids"] == [1]
+    assert response.json()["ai"]["response_received"] is (remote != "timeout")
+    assert f"stage={stage}" in caplog.text
+    assert "private upstream diagnostics" not in response.text + caplog.text
+    assert "fixture-key" not in response.text + caplog.text
 
 
-def test_public_groq_requires_consent_and_valid_code(client, monkeypatch):
+def test_public_groq_requires_consent_and_valid_code(client, monkeypatch, caplog):
     configure(client, monkeypatch)
     monkeypatch.setattr(main, "PUBLIC_DEMO", True)
     assert client.get("/api/settings").json()["provider"] == "local"
@@ -138,6 +175,40 @@ def test_public_groq_requires_consent_and_valid_code(client, monkeypatch):
         assert code not in json.dumps(r)
     assert len(sent) == 1 and code not in str(sent)
     assert client.get("/api/reports").json() == []
+    assert "stage=authorization" in caplog.text
+    assert code not in caplog.text
+    assert client.post("/api/connection", json={"provider": "groq"}).status_code == 403
+
+
+def test_955_character_access_code_is_rejected_before_provider_or_stream(client, monkeypatch, caplog):
+    configure(client, monkeypatch)
+    monkeypatch.setattr(main, "PUBLIC_DEMO", True)
+    monkeypatch.setenv("TRACEFORGE_GROQ_DEMO_TOKEN", "configured-fixture-code-only")
+    sent = []
+    route(monkeypatch, lambda req: sent.append(req))
+    code = "x" * 955
+    response = client.post(
+        "/api/analyze?stream=true",
+        json={"logs": "ERROR HTTP 503", "consent": True, "consent_provider": "groq", "ai_access_code": code},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Enter a demo access code of at most 256 characters."}
+    assert code not in response.text + caplog.text
+    assert "stage=request_validation" in caplog.text
+    assert not sent
+
+
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "other-model"])
+def test_groq_response_format_matches_model_capability(model):
+    schema = diagnosis.Finding.model_json_schema()
+    _, _, body = providers.groq_request(model, "unused", {"schema": schema})
+    strict = model != "other-model"
+    assert body["response_format"]["type"] == ("json_schema" if strict else "json_object")
+    assert ("schema" in json.loads(body["messages"][1]["content"])) is not strict
+    assert ("reasoning_effort" in body) is strict
+    _, _, connection = providers.groq_request(model, "unused", {"task": "Return a JSON object."})
+    assert connection["response_format"] == {"type": "json_object"}
+
 
 
 def test_groq_app_request_budget(monkeypatch):

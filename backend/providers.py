@@ -1,12 +1,16 @@
 """Fixed endpoint adapters. Keys and network calls stay in the backend."""
 
 import json
+import logging
 import os
 from collections import deque
 from threading import Lock
 from time import monotonic
 from urllib.parse import quote
 import httpx
+
+log = logging.getLogger("traceforge.providers")
+GROQ_STRICT_MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
 
 PROVIDERS = {
     "groq": ("GROQ_API_KEY", "openai/gpt-oss-20b"),
@@ -21,7 +25,9 @@ Explain what happened in the explanation field and cite supporting event IDs.
 Use ML counts and cluster observations as context, never as proof of root cause.
 Give ordered, diagnostic fixes and cite relevant supplied document chunks by ID.
 Use components only for exact service strings from cited events. Cite each observation with #ID in explanation. Omit all totals, since the server renders them. The provided events are representatives only. Never infer named technologies, paths, services or error codes. Documents are general guidance only. Phrase root_cause as a possibility. If evidence is insufficient say the cause is unknown. State missing information and concrete verification steps. Never claim confirmation.
-Suggest code only if grounded in the input. Use null otherwise."""
+Put integer event IDs in evidence, and cite them in explanation with a # prefix.
+Copy only relevant chunk IDs verbatim into references. Use an empty array if there are
+no relevant chunks. Suggest code only if grounded in the input. Use null otherwise."""
 
 
 def openai_request(model, key, payload):
@@ -40,8 +46,21 @@ def openai_request(model, key, payload):
 
 
 def groq_request(model, key, payload):
-    _, headers, body = openai_request(model, key, payload)
+    schema = payload.get("schema")
+    strict = model in GROQ_STRICT_MODELS and schema is not None
+    context = {k: v for k, v in payload.items() if k != "schema"} if strict else payload
+    _, headers, body = openai_request(model, key, context)
     body["max_completion_tokens"] = 4096
+    if strict:
+        body["reasoning_effort"] = "low"
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "traceforge_finding",
+                "strict": True,
+                "schema": schema,
+            },
+        }
     return "https://api.groq.com/openai/v1/chat/completions", headers, body
 
 
@@ -61,8 +80,10 @@ def has_key(provider):
 
 
 class ProviderFailure(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, *, attempted=False, response_received=False):
         self.status = status
+        self.attempted = attempted
+        self.response_received = response_received
         super().__init__(message)
 
 
@@ -76,6 +97,7 @@ def limit_groq():
         while _groq_calls and now - _groq_calls[0] >= 3600:
             _groq_calls.popleft()
         if len(_groq_calls) >= 30 or sum(now - t < 60 for t in _groq_calls) >= 5:
+            log.warning("Provider request skipped provider=groq stage=rate_limit")
             raise ProviderFailure(
                 "rate_limited", "TraceForge's Groq request limit has been reached."
             )
@@ -119,6 +141,10 @@ ADAPTERS = {
 def request(provider, model, payload):
     key = os.getenv(PROVIDERS[provider][0], "").strip()
     if not key:
+        log.warning(
+            "Provider request skipped provider=%s stage=authorization reason=missing_key",
+            provider,
+        )
         raise ProviderFailure("missing_key", "The server has no key for this provider.")
     if provider == "groq":
         limit_groq()
@@ -130,28 +156,48 @@ def request(provider, model, payload):
         ) as client:
             res = client.post(url, json=body, headers=headers)
             res.raise_for_status()
-            return decode(res.json())
-    except httpx.TimeoutException as exc:
-        raise ProviderFailure("timeout", "The provider request timed out.") from exc
+    except httpx.TimeoutException:
+        log.warning(
+            "Provider request failed provider=%s stage=transport reason=timeout", provider
+        )
+        raise ProviderFailure(
+            "timeout", "The provider request timed out.", attempted=True
+        ) from None
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
+        log.warning("Provider request failed provider=%s stage=http status=%d", provider, code)
         if code in (401, 403):
-            raise ProviderFailure(
-                "authentication", "The provider rejected the key or model access."
-            ) from exc
-        if code == 429:
-            raise ProviderFailure(
-                "rate_limited", "The provider has rate-limited requests."
-            ) from exc
-        if code in (400, 404, 422):
-            raise ProviderFailure(
-                "rejected",
-                "The provider rejected the request. Check model availability and JSON-mode support.",
-            ) from exc
+            status, message = "authentication", "The provider rejected the key or model access."
+        elif code == 429:
+            status, message = "rate_limited", "The provider has rate-limited requests."
+        elif code in (400, 404, 422):
+            status = "rejected"
+            message = (
+                "The provider rejected the request. Check model availability and response format support."
+            )
+        else:
+            status, message = "unavailable", "The provider is temporarily unavailable."
         raise ProviderFailure(
-            "unavailable", "The provider is temporarily unavailable."
-        ) from exc
-    except httpx.HTTPError as exc:
+            status, message, attempted=True, response_received=True
+        ) from None
+    except httpx.HTTPError:
+        log.warning(
+            "Provider request failed provider=%s stage=transport reason=network", provider
+        )
         raise ProviderFailure(
-            "unavailable", "The provider could not be reached."
-        ) from exc
+            "unavailable", "The provider could not be reached.", attempted=True
+        ) from None
+
+    try:
+        content = decode(res.json())
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("The completion was empty.")
+        return content
+    except (ValueError, KeyError, IndexError, TypeError, RecursionError):
+        log.warning("Provider response failed provider=%s stage=envelope", provider)
+        raise ProviderFailure(
+            "invalid_response",
+            "The provider returned an unreadable or incomplete response.",
+            attempted=True,
+            response_received=True,
+        ) from None

@@ -53,6 +53,8 @@ const examples = [
   ["Application error spike · 210 events", "spike"],
   ["Multi-service incident · 219 events", "sample"],
 ];
+const MAX_AI_ACCESS_CODE = 256;
+
 type Props = { cfg: Config; run: (d: Input) => Promise<void>; busy: boolean };
 function Consent({
   cfg,
@@ -64,6 +66,14 @@ function Consent({
   const [consent, check] = useState(false),
     [code, set] = useState("");
   const external = cfg.provider !== "local";
+  const approved = external && consent;
+  const needsCode = approved && cfg.ai_access_required;
+  const codeTooLong = needsCode && Array.from(code).length > MAX_AI_ACCESS_CODE;
+  const canSubmit =
+    !busy &&
+    !!input.logs.trim() &&
+    (!again || approved) &&
+    (!needsCode || (!!code && !codeTooLong));
   return (
     <div className="consent screen">
       <p>
@@ -81,21 +91,30 @@ function Consent({
             <input
               type="checkbox"
               checked={consent}
-              onChange={(e) => check(e.target.checked)}
+              onChange={(e) => {
+                check(e.target.checked);
+                if (!e.target.checked) set("");
+              }}
             />
             I agree to send up to eight redacted events, ML counts and retrieved
             document excerpts to {cfg.provider} ({cfg.ai_model}) for this run.
             Redaction can miss private data.
           </label>
-          {consent && cfg.ai_access_required && (
+          {needsCode && (
             <label>
               Demo access code
               <input
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={code}
+                aria-invalid={codeTooLong || undefined}
                 onChange={(e) => set(e.target.value)}
               />
+              {codeTooLong && (
+                <small role="alert">
+                  Enter a demo access code of at most {MAX_AI_ACCESS_CODE} characters.
+                </small>
+              )}
             </label>
           )}
         </>
@@ -104,18 +123,16 @@ function Consent({
       )}
       <button
         className="primary"
-        disabled={
-          busy ||
-          !input.logs.trim() ||
-          (again && !consent) ||
-          (consent && cfg.ai_access_required && !code)
-        }
+        disabled={!canSubmit}
         onClick={() => {
+          if (!canSubmit) return;
           void run({
-            ...input,
-            consent,
-            consent_provider: consent ? cfg.provider : undefined,
-            ai_access_code: consent ? code : undefined,
+            logs: input.logs,
+            format: input.format,
+            sample: input.sample,
+            consent: approved,
+            consent_provider: approved ? cfg.provider : undefined,
+            ai_access_code: needsCode ? code : undefined,
           });
           check(false);
           set("");
@@ -285,7 +302,7 @@ export function Analyzer({ cfg, run, busy, mode }: Props & { mode: string }) {
         <p role="alert">Split the input into captures below 2 MB.</p>
       ) : (
         <Consent
-          key={tab + name}
+          key={JSON.stringify([tab, name, cfg.provider, cfg.ai_access_required])}
           cfg={cfg}
           run={run}
           busy={busy}
@@ -558,7 +575,7 @@ export function Incident({
                 {count(ai.attempted_ids.length, "event")}{" "}
                 {ids(ai.attempted_ids)}
                 <small>
-                  {generated
+                  {generated || ai.response_received
                     ? "Response received"
                     : "Attempted · delivery unconfirmed"}
                 </small>
@@ -570,6 +587,7 @@ export function Incident({
             <p>{f.limitations}</p>
             {cfg.provider !== "local" && (
               <Consent
+                key={JSON.stringify([r.id, cfg.provider, cfg.ai_access_required])}
                 again
                 cfg={cfg}
                 busy={busy}
